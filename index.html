@@ -41,6 +41,11 @@ main{padding:10px 10px 90px;max-width:720px;margin:0 auto}
 .levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:4px 10px;margin:6px 0;font-size:13px}
 .lv{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:2px 0}
 .lv span:first-child{color:var(--sub)}
+.lv{align-items:center}
+.setbtn{margin-left:6px;border:0;border-radius:6px;padding:3px 7px;font-size:12px;font-weight:700;color:#fff;white-space:nowrap}
+.setbtn.stop{background:var(--sell)}.setbtn.take{background:var(--buy)}
+.levels{grid-template-columns:1fr}
+html,body{overflow-anchor:none}
 .ctl{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .ctlrow{display:flex;align-items:center;gap:6px;margin:6px 0;flex-wrap:wrap}
 .chk{display:flex;align-items:center;gap:6px;font-weight:700;padding:6px 10px;border-radius:10px;border:2px solid var(--line);user-select:none;cursor:pointer}
@@ -129,7 +134,8 @@ function item(code) {
 }
 function change(path, val, delay = 2500) {
   pending[path] = val;
-  render();
+  const m = path.match(/^items\.(\w+)\./);
+  if (m && S) { redrawCards(m[1]); renderSaveBar(); } else render();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, delay);    // 화살표는 여러 번 눌러도 마지막에 한 번만 저장, 체크는 바로 저장
 }
@@ -158,7 +164,23 @@ async function save() {
   } catch (e) {
     pending = { ...patch, ...pending }; lastErr = "저장 실패: " + e.message;
   }
-  saving = false; render();
+  saving = false;
+  const codes = new Set(Object.keys(patch).map(k => (k.match(/^items\.(\w+)\./) || [])[1]).filter(Boolean));
+  if (codes.size && S && Object.keys(patch).every(k => k.startsWith("items."))) { codes.forEach(redrawCards); renderSaveBar(); } else render();
+}
+function redrawCards(code) {
+  document.querySelectorAll(`[data-k$=":${code}"]`).forEach(el => {
+    const kind = el.dataset.k[0];
+    const v = kind === "h" ? S.holdings.find(x => x.code === code) : S.candidates.find(x => x.code === code);
+    if (!v) return;
+    const before = el.getBoundingClientRect().top;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = kind === "h" ? holdingCard(v) : candCard(v);
+    const neu = tmp.firstElementChild;
+    el.replaceWith(neu);
+    const after = neu.getBoundingClientRect().top;
+    if (Math.abs(after - before) > 0.5) window.scrollBy(0, after - before);   // 카드가 화면에서 같은 자리에 있게
+  });
 }
 
 async function refresh() {
@@ -173,7 +195,8 @@ async function refresh() {
       : "불러오기 실패: " + e.message;
     if (e.status === 401) { tab = "set"; }
   }
-  render();
+  const editing = document.activeElement && document.activeElement.tagName === "INPUT";
+  if (Object.keys(pending).length || editing) renderSaveBar(); else render();
 }
 
 // ---------------------------------------------------------------- 표시 도우미
@@ -187,8 +210,8 @@ function lvRow(label, lvl, p, code) {
   if (!lvl) return "";
   const d = dist(lvl, p);
   const field = lvl < p ? "stop_price" : "sell_price";
-  const tap = code ? ` style="cursor:pointer" title="누르면 ${lvl < p ? "손절가" : "익절가"} 칸에 넣기" onclick="change('items.${code}.${field}', ${Math.round(lvl)})"` : "";
-  return `<div class="lv"${tap}><span>${label}${code ? " ›" : ""}</span><span>${won(lvl)} <small class="${cls(d)}">${pct(d)}</small></span></div>`;
+  const btn = code ? `<button class="setbtn ${lvl < p ? "stop" : "take"}" onclick="change('items.${code}.${field}', ${Math.round(lvl)}, 0)">→ ${lvl < p ? "손절가" : "익절가"}</button>` : "";
+  return `<div class="lv"><span>${label}</span><span>${won(lvl)} <small class="${cls(d)}">${pct(d)}</small>${btn}</span></div>`;
 }
 function stepper(path, value, base, opts = {}) {
   const v = value ?? "";
@@ -206,9 +229,9 @@ function checkText(on, what) {
   if (!on) return "체크 안 함 → 알림만 받음";
   return S?.live ? `✅ ${what}` : `☑️ 체크됨 · ${what} 예정 (지금은 실주문 OFF라 주문 안 나감)`;
 }
-function holdNear(v) {
+function holdNear(v, strategyOnly = false) {
   if (!v.stage) return "";
-  const n = (S?.settings?.near_pct ?? 3), it = item(v.code), p = v.price, lv = v.levels || {};
+  const n = (S?.settings?.near_pct ?? 3), it = strategyOnly ? {} : item(v.code), p = v.price, lv = v.levels || {};
   const near = (l) => l && Math.abs(dist(l, p)) <= n;
   if (v.exit) return "전량 매도 조건";
   if (v.add_signal) return "추가 매수 신호";
@@ -229,7 +252,7 @@ function holdingCard(v) {
   const it = item(v.code);
   const p = v.price;
   if (!v.stage) {
-    return `<div class="card"><div class="row"><div><span class="name">${esc(v.name)}</span><span class="code">${v.code}</span></div>
+    return `<div class="card" data-k="h:${v.code}"><div class="row"><div><span class="name">${esc(v.name)}</span><span class="code">${v.code}</span></div>
       <div class="price">${won(p)}</div></div><div class="badges"><span class="b warn">${esc(v.note || "계산 불가")}</span></div></div>`;
   }
   const lv = v.levels || {};
@@ -245,7 +268,7 @@ function holdingCard(v) {
   const warnSell = it.sell_price && it.sell_price <= p ? `<div class="sub" style="color:var(--warn)">⚠️ 익절가가 현재가 이하 → 걸면 바로 팔립니다</div>` : "";
   const warnStop = it.stop_price && it.stop_price >= p ? `<div class="sub" style="color:var(--warn)">⚠️ 손절가가 현재가 이상 → 지금 바로 손절 조건입니다</div>` : "";
   const addTarget = v.add_price ? `<div class="sub">추가 매수가 ${won(it.buy_price || v.add_price)} <b>${pct(dist(it.buy_price || v.add_price, p))}</b></div>` : "";
-  return `<div class="card">
+  return `<div class="card" data-k="h:${v.code}">
     <div class="row"><div><span class="name">${esc(v.name)}</span><span class="code">${v.code}</span></div>
       <div><div class="price ${cls(v.rate)}">${won(p)}</div><div class="sub" style="text-align:right">전일 대비 <b class="${cls(v.rate)}">${pct(v.rate, 2)}</b></div></div></div>
     <div class="row sub"><span>${v.qty}주 · 기준가 ${won(v.basis)} (${esc(v.start_date)})</span>
@@ -259,7 +282,7 @@ function holdingCard(v) {
       ${v.stage === "profit" ? lvRow("본전 바닥가 (전량)", lv.floor, p, v.code) + (lv.weekly ? lvRow("주봉 데드 (금 종가)", lv.weekly, p, v.code) : "") : lvRow("손절가 -12% (전량)", lv.stop, p, v.code) + lvRow("수익 전환 +5%", lv.profit_on, p, v.code)}
       ${lv.ma5 ? lvRow("5일선 위 마감 시 정리", lv.ma5, p) : ""}
     </div>
-    <div class="sub">› 표시 줄을 누르면 그 가격이 아래 익절가·손절가 칸에 들어갑니다.</div>
+    <div class="sub">[→ 손절가] [→ 익절가] 를 누르면 그 가격이 아래 칸에 바로 들어갑니다.</div>
     <div>
     </div>
     ${v.note ? `<div class="sub">${esc(v.note)}</div>` : ""}
@@ -285,7 +308,7 @@ function candCard(c) {
   const it = item(c.code);
   const bp = it.buy_price || c.buy_price;
   const d = dist(bp, c.price);
-  return `<div class="card">
+  return `<div class="card" data-k="c:${c.code}">
     <div class="row"><div><span class="name">${esc(c.name)}</span><span class="code">${c.code}</span></div>
       <div class="price">${won(c.price)}</div></div>
     ${c.signal ? `<div class="signal buy">🟥 매수 신호 (지금 가격으로 마감하면)</div>`
@@ -328,7 +351,7 @@ function render() {
   let h = "";
   if (tab === "hold") {
     const hs = [...S.holdings].sort((a, b) => (a.vs_basis ?? 0) - (b.vs_basis ?? 0));
-    const urgent = hs.filter(v => holdNear(v)), rest = hs.filter(v => !holdNear(v));
+    const urgent = hs.filter(v => holdNear(v, true)), rest = hs.filter(v => !holdNear(v, true));
     h = `<div class="sec-title">① 지금 볼 종목 ${urgent.length} (매도 조건·추가 매수 신호·손절가 등 ±${S.settings.near_pct}% 근접)</div>`
       + (urgent.map(holdingCard).join("") || `<div class="card sub">없음</div>`)
       + `<div class="sec-title">② 나머지 보유 ${rest.length}</div>` + rest.map(holdingCard).join("");
