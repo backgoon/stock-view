@@ -377,9 +377,11 @@ function confirmedCard(b) {
       <div class="price">${won(b.close)}</div></div>
     <div class="signal buy">🟥 ${esc((c.week || c.date).slice(5))} 주봉 확정 신호 · MACD ${pct(b.m_pct)}</div>
     <div class="sub">매수 체크 + 매수가 → 장중 지정가 · 약 ${won(S.settings.amount_per_stock)}원어치 (${Math.floor(S.settings.amount_per_stock / (it.buy_price || b.close))}주). 기본 매수가는 확정 종가.</div>
-    <div class="ctl"><div class="ctlrow">${check(`items.${b.code}.buy_check`, it.buy_check, "매수 체크", "buy")}
+    <details class="fold" ${openFold.has("f:${b.code}") ? "open" : ""} ontoggle="toggleFold('f:${b.code}', this.open)">
+    <summary><span>매수 체크·매수가 <span class="sub">${it.buy_check ? "매수✓ " + won(it.buy_price || b.close) + "원" : "체크 없음"}</span></span><span class="arrow"></span></summary>
+    <div class="ctl" style="border-top:0;margin-top:0"><div class="ctlrow">${check(`items.${b.code}.buy_check`, it.buy_check, "매수 체크", "buy")}
       <span class="sub">${checkText(it.buy_check, `${won(it.buy_price || b.close)}원 지정가 매수 (장중)`)}</span></div>
-      <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${b.code}.buy_price`, it.buy_price, b.close, { cur: (S.candidates.find(c => c.code === b.code) || {}).price })}</div></div></div>`;
+      <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${b.code}.buy_price`, it.buy_price, b.close, { cur: (S.candidates.find(c => c.code === b.code) || {}).price })}</div></div></details></div>`;
 }
 function candCard(c) {
   const it = item(c.code);
@@ -394,12 +396,14 @@ function candCard(c) {
     <div class="sub" style="margin:4px 0">${c.signal ? `현재가가 골든크로스 가격보다 <b class="up">${Math.abs(c.dist).toFixed(1)}% 높음</b> → 이대로 금요일에 마감하면 신호`
         : `금요일 종가가 <b class="up">${c.dist.toFixed(1)}% 더 올라야</b> 골든크로스`}</div>
     <div class="badges"><span class="b">주봉 MACD ${pct(c.m_pct)}</span><span class="b">지난주 ${pct(c.m_prev_pct)}</span><span class="b">간격 ${pct(c.gap_pct)}</span></div>
-    <div class="ctl">
+    <details class="fold" ${openFold.has("c:${c.code}") ? "open" : ""} ontoggle="toggleFold('c:${c.code}', this.open)">
+    <summary><span>매수 체크·매수가 <span class="sub">${it.buy_check ? "매수✓ " + won(it.buy_price || c.buy_default) + "원" : "체크 없음"}</span></span><span class="arrow"></span></summary>
+    <div class="ctl" style="border-top:0;margin-top:0">
       <div class="ctlrow">${check(`items.${c.code}.buy_check`, it.buy_check, "매수 체크", "buy")}
         <span class="sub">${checkText(it.buy_check, `${won(it.buy_price || c.buy_default)}원 지정가로 ${won(S?.settings?.amount_per_stock)}원어치 매수 (장중)`)}</span></div>
       <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${c.code}.buy_price`, it.buy_price, c.buy_default || c.price, { cur: c.price })}</div>
       <div class="sub">기본 매수가는 전일 종가. 신호를 보고 직접 판단해 체크하세요 (주봉 신호는 금요일 종가로 확정).</div>
-    </div></div>`;
+    </div></details></div>`;
 }
 
 // ---------------------------------------------------------------- 화면
