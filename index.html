@@ -131,7 +131,12 @@ let tab = LS.get("tab") || "hold";
 let saveTimer = null, saving = false, lastErr = "";
 const openFold = new Set();      // 펼쳐 둔 카드 (화면을 다시 그려도 유지)
 function toggleFold(k, open) { open ? openFold.add(k) : openFold.delete(k); }
-const chartLink = code => `<a class="chart" href="https://www.stockplus.com/m/stocks/KOREA-A${code}" target="_blank" rel="noopener">📈 차트</a>`;
+const ANDROID = /Android/i.test(navigator.userAgent);
+const chartLink = code => {      // 안드로이드: 증권플러스 앱으로 열어 보고, 앱이 이 주소를 못 받으면 웹으로
+  const web = `https://www.stockplus.com/m/stocks/KOREA-A${code}`;
+  const href = ANDROID ? `intent://www.stockplus.com/m/stocks/KOREA-A${code}#Intent;scheme=https;package=com.dunamu.stockplus;S.browser_fallback_url=${encodeURIComponent(web)};end` : web;
+  return `<a class="chart" href="${href}" target="_blank" rel="noopener">📈 차트</a>`;
+};
 const SIGNAME = { take: "익절 신호", rebuy: "재매수 신호" };
 const SIGSTATE = { confirmed: "금요일 확정", preview: "이 가격으로 금요일 마감하면 신호", near: "임박" };
 const sigList = v => (v.signals || []);
@@ -323,7 +328,8 @@ function holdingCard(v) {
       ${v.weekly_up ? `<span class="b red">주봉 MACD ↑ 골든</span>` : `<span class="b blue">주봉 MACD ↓ 데드</span>`}
       <span class="b">MACD ${pct(v.m_pct)}</span><span class="b">간격 ${pct(v.gap_pct)}</span></div>
     ${sigs}${sig}${nears}
-    <div class="sumline"><span>익절가 ${it.sell_price ? `<b>${won(it.sell_price)}</b> <small class="${cls(dist(it.sell_price, p))}">${pct(dist(it.sell_price, p))}</small> ${ratioText}` : `<b class="sub">미설정</b>`}</span>
+    <div class="sumline"><span>익절가 ${it.sell_price ? `<b>${won(it.sell_price)}</b> <small class="${cls(dist(it.sell_price, p))}">${pct(dist(it.sell_price, p))}</small> ${ratioText} (설정)`
+        : `<b>${won(v.basis * 1.05)}</b> <small class="${cls(dist(v.basis * 1.05, p))}">${pct(dist(v.basis * 1.05, p))}</small> (전략 +5% 이상 + 주봉 MACD)`}</span>
       <span>손절가 <b>${won(it.stop_price || lv.stop)}</b> <small class="${cls(dist(it.stop_price || lv.stop, p))}">${pct(dist(it.stop_price || lv.stop, p))}</small> ${it.stop_price ? "(설정)" : "(전략 -20%)"}</span></div>
     <details class="fold" ${openFold.has(fk) ? "open" : ""} ontoggle="toggleFold('${fk}', this.open)">
     <summary><span>체크·가격 설정 <span class="sub">${chkSum}</span></span><span class="arrow"></span></summary>
