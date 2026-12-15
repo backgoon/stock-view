@@ -278,14 +278,17 @@ function candCard(c) {
     ${c.signal ? `<div class="signal buy">🟥 매수 신호 (지금 가격으로 마감하면)</div>`
       : c.price <= c.floor ? `<div class="signal sell" style="opacity:.8">⛔ 하한 아래 → 신호 무효 (200일선 아래 또는 하루 -8% 넘는 폭락)</div>` : ""}
     <div class="levels">
-      <div class="lv"><span>매수가 (이하)</span><span><b>${won(bp)}</b> <small class="${cls(d)}">${pct(d)}</small></span></div>
+      <div class="lv"><span>신호 기준선 (종가가 이 가격 이하면 신호)</span><span><b>${won(bp)}</b></span></div>
       <div class="lv"><span>하한 (이 아래면 신호 무효)</span><span>${won(c.floor)}</span></div>
     </div>
+    <div class="sub" style="margin:4px 0">${c.price <= bp
+        ? `현재가가 기준선보다 <b class="down">${Math.abs(d).toFixed(1)}% 낮음</b> → 지금 사면 현재가(${won(c.price)}) 근처에 체결`
+        : `기준선까지 <b class="up">${(c.price / bp * 100 - 100).toFixed(1)}% 더 내려와야</b> 신호`}</div>
     <div class="badges"><span class="b">RSI2 ${c.rsi2.toFixed(0)}</span><span class="b">200일선 ${pct(c.ma200_gap)}</span></div>
     <div class="ctl">
       <div class="ctlrow">${check(`items.${c.code}.buy_check`, it.buy_check, "매수 체크", "buy")}
         <span class="sub">${checkText(it.buy_check, `매수가에 지정가 주문 (${won(S?.settings?.amount_per_stock)}원어치)`)}</span></div>
-      <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${c.code}.buy_price`, it.buy_price, c.buy_price)}</div>
+      <div class="ctlrow"><span class="lbl">주문가</span>${stepper(`items.${c.code}.buy_price`, it.buy_price, c.buy_price)}</div>
     </div></div>`;
 }
 
@@ -340,7 +343,7 @@ function kodexView() {
     <div class="badges"><span class="b">RSI2 ${k.rsi2?.toFixed(0)}</span><span class="b">200일선 ${pct(k.ma200_gap)}</span>
       ${k.weekly_up ? `<span class="b red">주봉 MACD 상승</span>` : `<span class="b blue">주봉 MACD 하락</span>`}</div>
     <div class="levels">
-      ${k.buy_price ? lvRow("매수가 (이하)", k.buy_price, p) : `<div class="lv"><span>매수 신호</span><span>200일선 아래라 없음</span></div>`}
+      ${k.buy_price ? lvRow("신호 기준선 (종가 이하면 신호)", k.buy_price, p) : `<div class="lv"><span>매수 신호</span><span>200일선 아래라 없음</span></div>`}
       ${k.basis ? lvRow("기준가", k.basis, p) : ""}
       ${k.stage === "profit" ? lvRow("본전 바닥가", lv.floor, p) + lvRow("주봉 데드 (금 종가)", lv.weekly, p) : lvRow("손절가 -12%", lv.stop, p) + lvRow("수익 전환 +5%", lv.profit_on, p)}
     </div>
