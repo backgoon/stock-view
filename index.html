@@ -257,7 +257,8 @@ function candCard(c) {
   return `<div class="card">
     <div class="row"><div><span class="name">${esc(c.name)}</span><span class="code">${c.code}</span></div>
       <div class="price">${won(c.price)}</div></div>
-    ${c.signal ? `<div class="signal buy">🟥 매수 신호 (지금 가격으로 마감하면)</div>` : ""}
+    ${c.signal ? `<div class="signal buy">🟥 매수 신호 (지금 가격으로 마감하면)</div>`
+      : c.price <= c.floor ? `<div class="signal sell" style="opacity:.8">⛔ 하한 아래 → 신호 무효 (200일선 아래 또는 하루 -8% 넘는 폭락)</div>` : ""}
     <div class="levels">
       <div class="lv"><span>매수가 (이하)</span><span><b>${won(bp)}</b> <small class="${cls(d)}">${pct(d)}</small></span></div>
       <div class="lv"><span>하한 (이 아래면 신호 무효)</span><span>${won(c.floor)}</span></div>
@@ -282,7 +283,7 @@ function nearLists() {
     const close = (l) => l && Math.abs(dist(l, p)) <= n;
     return close(lv.stop) || close(lv.floor) || close(lv.weekly) || close(it.sell_price) || close(v.add_price);
   });
-  const cand = (S?.candidates || []).filter(c => c.signal || Math.abs(dist(item(c.code).buy_price || c.buy_price, c.price)) <= n);
+  const cand = (S?.candidates || []).filter(c => c.signal || (c.price > c.floor && Math.abs(dist(item(c.code).buy_price || c.buy_price, c.price)) <= n));
   return { hold, cand };
 }
 
@@ -309,12 +310,12 @@ function render() {
     h = hs.map(holdingCard).join("") || `<div class="empty">보유 종목 없음</div>`;
   } else if (tab === "cand") {
     const sig = S.candidates.filter(c => c.signal), rest = S.candidates.filter(c => !c.signal);
-    h = `<div class="sec-title">매수 신호 ${sig.length} (RSI2 낮은 순) · 대상 ${S.universe}종목</div>` + sig.sort((a, b) => a.rsi2 - b.rsi2).map(candCard).join("")
-      + `<div class="sec-title">매수가에 가까운 순</div>` + rest.slice(0, 30).map(candCard).join("");
+    h = `<div class="sec-title">① 매수 신호 ${sig.length}종목 (오늘 살 수 있음, RSI2 낮은 순) · 전체 대상 ${S.universe}종목</div>` + sig.sort((a, b) => a.rsi2 - b.rsi2).map(candCard).join("")
+      + `<div class="sec-title">② 신호 대기 (매수가에 가까운 순, 아직 신호 아님)</div>` + rest.slice(0, 30).map(candCard).join("");
   } else if (tab === "near") {
     const n = nearLists();
     h = `<div class="sec-title">매도·추가 매수 근접 (보유 ${n.hold.length}) · ±${S.settings.near_pct}%</div>` + (n.hold.map(holdingCard).join("") || `<div class="empty">없음</div>`)
-      + `<div class="sec-title">매수 근접 (${n.cand.length})</div>` + (n.cand.map(candCard).join("") || `<div class="empty">없음</div>`);
+      + `<div class="sec-title">매수 신호 + 매수가 ±${S.settings.near_pct}% 이내 (${n.cand.length})</div>` + (n.cand.map(candCard).join("") || `<div class="empty">없음</div>`);
   } else if (tab === "kodex") {
     h = kodexView();
   } else if (tab === "log") {
