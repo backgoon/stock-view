@@ -125,7 +125,7 @@ function setting(path) {
 function item(code) {
   const f = k => setting(`items.${code}.${k}`);
   return { buy_check: !!f("buy_check"), sell_check: !!f("sell_check"), add_check: !!f("add_check"),
-           buy_price: f("buy_price"), sell_price: f("sell_price"), sell_ratio: f("sell_ratio") || setting("default_sell_ratio") || 0.3334, start: f("start") };
+           buy_price: f("buy_price"), sell_price: f("sell_price"), stop_price: f("stop_price"), sell_ratio: f("sell_ratio") || setting("default_sell_ratio") || 0.3334, start: f("start") };
 }
 function change(path, val, delay = 2500) {
   pending[path] = val;
@@ -183,10 +183,12 @@ const cls = x => x > 0 ? "up" : x < 0 ? "down" : "";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const dist = (lvl, p) => lvl ? (lvl / p - 1) * 100 : null;
 
-function lvRow(label, lvl, p) {
+function lvRow(label, lvl, p, code) {
   if (!lvl) return "";
   const d = dist(lvl, p);
-  return `<div class="lv"><span>${label}</span><span>${won(lvl)} <small class="${cls(d)}">${pct(d)}</small></span></div>`;
+  const field = lvl < p ? "stop_price" : "sell_price";
+  const tap = code ? ` style="cursor:pointer" title="누르면 ${lvl < p ? "손절가" : "익절가"} 칸에 넣기" onclick="change('items.${code}.${field}', ${Math.round(lvl)})"` : "";
+  return `<div class="lv"${tap}><span>${label}${code ? " ›" : ""}</span><span>${won(lvl)} <small class="${cls(d)}">${pct(d)}</small></span></div>`;
 }
 function stepper(path, value, base, opts = {}) {
   const v = value ?? "";
@@ -213,7 +215,8 @@ function holdNear(v) {
   if (near(lv.stop)) return "손절가 근접";
   if (near(lv.floor)) return "본전 바닥가 근접";
   if (near(lv.weekly)) return "주봉 데드 가격 근접";
-  if (near(it.sell_price)) return "설정 매도가 근접";
+  if (near(it.stop_price)) return "설정 손절가 근접";
+  if (near(it.sell_price)) return "설정 익절가 근접";
   if (near(v.add_price)) return "추가 매수가 근접";
   return "";
 }
@@ -236,7 +239,11 @@ function holdingCard(v) {
   const ratioText = qtySell >= v.qty ? "【전량 매도】" : `【일부 매도 ${qtySell}/${v.qty}주】`;
   const sig = v.exit ? `<div class="signal sell">🟦 【전량 매도】 조건 · ${esc(v.exit)}<div class="sub">종가(15:20) 기준으로 최종 판단</div></div>`
     : v.add_signal ? `<div class="signal buy">🟥 추가 매수 신호 · ${won(v.add_price)}원 이하</div>` : "";
-  const sellTarget = it.sell_price ? `<div class="sub">설정 매도가 ${won(it.sell_price)} <b class="${cls(dist(it.sell_price, p))}">${pct(dist(it.sell_price, p))}</b> · ${ratioText}</div>` : "";
+  const sellTarget = (it.sell_price ? `<div class="sub">설정 익절가 ${won(it.sell_price)} <b class="${cls(dist(it.sell_price, p))}">${pct(dist(it.sell_price, p))}</b> · ${ratioText}</div>` : "")
+    + (it.stop_price ? `<div class="sub">설정 손절가 ${won(it.stop_price)} <b class="${cls(dist(it.stop_price, p))}">${pct(dist(it.stop_price, p))}</b> · 【전량 매도】</div>` : "");
+  const stopTime = S?.settings?.stop_mode === "intraday" ? "장중 닿으면 즉시" : "15:20 종가가 이 아래면";
+  const warnSell = it.sell_price && it.sell_price <= p ? `<div class="sub" style="color:var(--warn)">⚠️ 익절가가 현재가 이하 → 걸면 바로 팔립니다</div>` : "";
+  const warnStop = it.stop_price && it.stop_price >= p ? `<div class="sub" style="color:var(--warn)">⚠️ 손절가가 현재가 이상 → 지금 바로 손절 조건입니다</div>` : "";
   const addTarget = v.add_price ? `<div class="sub">추가 매수가 ${won(it.buy_price || v.add_price)} <b>${pct(dist(it.buy_price || v.add_price, p))}</b></div>` : "";
   return `<div class="card">
     <div class="row"><div><span class="name">${esc(v.name)}</span><span class="code">${v.code}</span></div>
@@ -249,17 +256,23 @@ function holdingCard(v) {
       ${v.ma200_gap != null ? `<span class="b">200일선 ${pct(v.ma200_gap)}</span>` : ""}</div>
     ${sig}${sellTarget}${addTarget}
     <div class="levels">
-      ${v.stage === "profit" ? lvRow("본전 바닥가 (전량)", lv.floor, p) + (lv.weekly ? lvRow("주봉 데드 (금 종가)", lv.weekly, p) : "") : lvRow("손절가 -12% (전량)", lv.stop, p) + lvRow("수익 전환 +5%", lv.profit_on, p)}
+      ${v.stage === "profit" ? lvRow("본전 바닥가 (전량)", lv.floor, p, v.code) + (lv.weekly ? lvRow("주봉 데드 (금 종가)", lv.weekly, p, v.code) : "") : lvRow("손절가 -12% (전량)", lv.stop, p, v.code) + lvRow("수익 전환 +5%", lv.profit_on, p, v.code)}
       ${lv.ma5 ? lvRow("5일선 위 마감 시 정리", lv.ma5, p) : ""}
+    </div>
+    <div class="sub">› 표시 줄을 누르면 그 가격이 아래 익절가·손절가 칸에 들어갑니다.</div>
+    <div>
     </div>
     ${v.note ? `<div class="sub">${esc(v.note)}</div>` : ""}
     <div class="ctl">
       <div class="ctlrow">${check(`items.${v.code}.sell_check`, it.sell_check, "매도 체크", "sell")}
-        <span class="sub">${checkText(it.sell_check, "전략 매도 신호·설정 매도가에 자동 주문")}</span></div>
-      <div class="ctlrow"><span class="lbl">매도가</span>${stepper(`items.${v.code}.sell_price`, it.sell_price, lv.profit_on || p)}</div>
-      <div class="ctlrow"><span class="lbl">매도 수량</span><span class="seg">
+        <span class="sub">${checkText(it.sell_check, "전략 매도 신호·익절가·손절가에 자동 주문")}</span></div>
+      <div class="ctlrow"><span class="lbl">익절가 ▲</span>${stepper(`items.${v.code}.sell_price`, it.sell_price, lv.profit_on || p)}</div>
+      <div class="sub">현재가보다 위. 지정가로 미리 걸어 둡니다.</div>${warnSell}
+      <div class="ctlrow"><span class="lbl">익절 수량</span><span class="seg">
         ${[[1, "전량"], [0.5, "1/2"], [0.3334, "1/3"]].map(([r, t]) => `<button class="${Math.abs(ratio - r) < .01 ? "on" : ""}" onclick="change('items.${v.code}.sell_ratio', ${r})">${t}</button>`).join("")}
       </span><span class="ratio-label" style="color:var(--sell)">${ratioText}</span></div>
+      <div class="ctlrow"><span class="lbl">손절가 ▼</span>${stepper(`items.${v.code}.stop_price`, it.stop_price, lv.floor || lv.stop || p)}</div>
+      <div class="sub">현재가보다 아래. ${stopTime} <b>【전량 매도】</b>. 비워 두면 전략 손절가(${won(lv.floor || lv.stop)})만 적용.</div>${warnStop}
       ${v.add_price ? `<div class="ctlrow">${check(`items.${v.code}.add_check`, it.add_check, "추가 매수 체크", "buy")}</div>
       <div class="ctlrow"><span class="lbl">추가 매수가</span>${stepper(`items.${v.code}.buy_price`, it.buy_price, v.add_price)}</div>` : ""}
       <details><summary>기준가(시작가) 바꾸기</summary>
