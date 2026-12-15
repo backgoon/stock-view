@@ -309,7 +309,9 @@ function holdingCard(v) {
   const bp = Number(it.buy_price || v.buy_default || p);
   const mode = it.rebuy_mode || (v.part ? "sold" : "add");
   const addAmt = Number(it.add_amount || amt);
-  const buyQty = mode === "sold" && v.part ? v.part.qty : Math.floor(addAmt / bp);
+  const soldAmt = v.part ? (v.part.amount ?? v.part.qty * v.part.price) : 0;
+  const rebuyQty = px => { const n = Math.floor(soldAmt / px); return (n + 1) * px - soldAmt < 10000 ? n + 1 : n; };   // 판 금액만큼: 1만 원 미만으로 넘으면 한 주 더
+  const buyQty = mode === "sold" && v.part ? rebuyQty(bp) : Math.floor(addAmt / bp);
   const sellTarget = (it.sell_price ? `<div class="sub">설정 익절가 ${won(it.sell_price)} <b class="${cls(dist(it.sell_price, p))}">${pct(dist(it.sell_price, p))}</b> · ${ratioText}</div>` : "")
     + (it.stop_price ? `<div class="sub">설정 손절가 ${won(it.stop_price)} <b class="${cls(dist(it.stop_price, p))}">${pct(dist(it.stop_price, p))}</b> · 【전량 매도】</div>` : "");
   const stopTime = S?.settings?.stop_mode === "intraday" ? "장중 닿으면 즉시" : "15:20 에 이 아래면 종가 단일가로";
@@ -363,8 +365,9 @@ function holdingCard(v) {
       <div class="ctlrow" style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">${check(`items.${v.code}.rebuy_check`, it.rebuy_check, "재매수·추가 매수 체크", "buy")}
         <span class="sub">${checkText(it.rebuy_check, `${won(bp)}원에 ${buyQty}주 지정가 매수 (${bp >= p ? "현재가 이상이라 바로 체결" : "이 가격까지 내려오면 체결"})`)}</span></div>
       <div class="ctlrow"><span class="lbl">매수 수량</span><span class="seg">
-        ${v.part ? `<button class="${mode === "sold" ? "on" : ""}" onclick="change('items.${v.code}.rebuy_mode', 'sold')">판 만큼 ${v.part.qty}주</button>` : ""}
+        ${v.part ? `<button class="${mode === "sold" ? "on" : ""}" onclick="change('items.${v.code}.rebuy_mode', 'sold')">판 금액만큼 ${rebuyQty(bp)}주</button>` : ""}
         <button class="${mode === "add" ? "on" : ""}" onclick="change('items.${v.code}.rebuy_mode', 'add')">추가 매수 ${won(addAmt)}원어치</button></span></div>
+      ${mode === "sold" && v.part ? `<div class="sub">판 금액 ${won(soldAmt)}원 (${v.part.qty}주 × ${won(v.part.price)}원) ÷ 매수가 ${won(bp)}원 → ${buyQty}주 = ${won(buyQty * bp)}원 (판 금액보다 1만 원 미만으로 넘으면 한 주 더)</div>` : ""}
       ${mode === "add" || !v.part ? `<div class="ctlrow"><span class="lbl">추가 매수 금액</span><div class="stepper">
         <button onclick="change('items.${v.code}.add_amount', ${Math.max(100000, addAmt - 100000)})">-10만</button>
         <input inputmode="numeric" value="${it.add_amount ? Math.round(it.add_amount) : ""}" placeholder="${won(amt)}" onchange="change('items.${v.code}.add_amount', this.value ? Number(this.value.replace(/,/g,'')) : null)">
