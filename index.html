@@ -327,6 +327,7 @@ function holdingCard(v) {
     <div class="row sub"><span>${v.qty}주 · 기준가 ${won(v.basis)} (${esc(v.start_date)})</span>
       <span>기준가 대비 <b class="${cls(v.vs_basis)}">${pct(v.vs_basis)}</b> · <b class="${cls(v.pnl)}">${won(v.pnl)}원</b></span></div>
     <div class="row sub"><span>계좌 평단 ${won(v.acct_avg)}</span><span>계좌 수익률 <span class="${cls(v.acct_pnl)}">${pct(v.acct_pnl)}</span></span></div>
+    ${v.acct_value ? `<div class="row sub"><span></span><span>평가 금액 <b>${won(v.acct_value)}원</b></span></div>` : ""}
     <div class="badges">${holdNear(v) ? `<span class="b warn">⚠️ ${holdNear(v)}</span>` : ""}${phase}${v.in_universe ? "" : `<span class="b warn">대상 밖</span>`}
       ${v.weekly_up ? `<span class="b red">주봉 MACD ↑ 골든</span>` : `<span class="b blue">주봉 MACD ↓ 데드</span>`}
       <span class="b">MACD ${pct(v.m_pct)}</span><span class="b">간격 ${pct(v.gap_pct)}</span></div>
