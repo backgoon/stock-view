@@ -138,6 +138,8 @@ const chartLink = code => {      // 증권플러스 앱의 종목 화면(stockpl
     : IOS ? `stockplus://viewStock?code=A${code}` : web;
   return `<a class="chart" href="${href}" target="_blank" rel="noopener">📈 차트</a>`;
 };
+const capText = x => !x ? "" : x >= 1e12 ? (x / 1e12).toFixed(x >= 1e13 ? 0 : 1) + "조" : Math.round(x / 1e8).toLocaleString("ko-KR") + "억";
+const meta = (sector, cap) => (sector || cap) ? `<span class="sector">· ${[esc(sector || ""), capText(cap) && "시총 " + capText(cap)].filter(Boolean).join(" · ")}</span>` : "";
 const SIGNAME = { take: "익절 신호", rebuy: "재매수 신호" };
 const SIGSTATE = { confirmed: "금요일 확정", preview: "이 가격으로 금요일 마감하면 신호", near: "임박" };
 const sigList = v => (v.signals || []);
@@ -320,7 +322,7 @@ function holdingCard(v) {
   const fk = "h:" + v.code;
   const chkSum = [it.take_check && "익절✓", it.stop_check && "손절✓", it.rebuy_check && "재매수✓"].filter(Boolean).join(" ") || "체크 없음";
   return `<div class="card" data-k="h:${v.code}">
-    <div class="row"><div><span class="name">${esc(v.name)}</span><span class="code">${v.code}</span>${v.sector ? `<span class="sector">· ${esc(v.sector)}</span>` : ""}${chartLink(v.code)}</div>
+    <div class="row"><div><span class="name">${esc(v.name)}</span><span class="code">${v.code}</span>${meta(v.sector, v.cap)}${chartLink(v.code)}</div>
       <div><div class="price ${cls(v.rate)}">${won(p)}</div><div class="sub" style="text-align:right">전일 대비 <b class="${cls(v.rate)}">${pct(v.rate, 2)}</b></div></div></div>
     <div class="row sub"><span>${v.qty}주 · 기준가 ${won(v.basis)} (${esc(v.start_date)})</span>
       <span>기준가 대비 <b class="${cls(v.vs_basis)}">${pct(v.vs_basis)}</b> · <b class="${cls(v.pnl)}">${won(v.pnl)}원</b></span></div>
@@ -373,7 +375,7 @@ function confirmedCard(b) {
   const it = item(b.code);
   const c = S.confirmed;
   return `<div class="card" data-k="f:${b.code}">
-    <div class="row"><div><span class="name">${esc(b.name)}</span><span class="code">${b.code}</span>${(S.candidates.find(c => c.code === b.code) || {}).sector ? `<span class="sector">· ${esc(S.candidates.find(c => c.code === b.code).sector)}</span>` : ""}${chartLink(b.code)}</div>
+    <div class="row"><div><span class="name">${esc(b.name)}</span><span class="code">${b.code}</span>${meta((S.candidates.find(c => c.code === b.code) || {}).sector, (S.candidates.find(c => c.code === b.code) || {}).cap)}${chartLink(b.code)}</div>
       <div class="price">${won(b.close)}</div></div>
     <div class="signal buy">🟥 ${esc((c.week || c.date).slice(5))} 주봉 확정 신호 · MACD ${pct(b.m_pct)}</div>
     <div class="sub">매수 체크 + 매수가 → 장중 지정가 · 약 ${won(S.settings.amount_per_stock)}원어치 (${Math.floor(S.settings.amount_per_stock / (it.buy_price || b.close))}주). 기본 매수가는 확정 종가.</div>
@@ -386,7 +388,7 @@ function confirmedCard(b) {
 function candCard(c) {
   const it = item(c.code);
   return `<div class="card" data-k="c:${c.code}">
-    <div class="row"><div><span class="name">${esc(c.name)}</span><span class="code">${c.code}</span>${c.sector ? `<span class="sector">· ${esc(c.sector)}</span>` : ""}${chartLink(c.code)}</div>
+    <div class="row"><div><span class="name">${esc(c.name)}</span><span class="code">${c.code}</span>${meta(c.sector, c.cap)}${chartLink(c.code)}</div>
       <div class="price">${won(c.price)}</div></div>
     ${c.signal ? `<div class="signal buy">🟥 ${friText()} 지금 가격이면 주봉 매수 신호</div>` : ""}
     <div class="levels">
