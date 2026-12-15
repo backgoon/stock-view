@@ -60,6 +60,15 @@ html,body{overflow-anchor:none}
 .seg button.on{background:var(--sell);color:#fff}
 .ratio-label{font-weight:800;font-size:13px}
 details summary{cursor:pointer;color:var(--sub);font-size:13px;margin-top:6px}
+details.fold{margin-top:8px;border-top:1px solid var(--line)}
+details.fold>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;padding:9px 2px 2px;font-weight:700;color:var(--ink);font-size:14px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary .arrow{color:var(--sub);font-size:12px;white-space:nowrap}
+details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>summary .arrow::after{content:"접기 ▲"}
+.sumline{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:6px 0 2px;flex-wrap:wrap}
+.chart{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:6px;border:1px solid var(--line);font-size:12px;color:var(--ink);text-decoration:none;background:var(--chip)}
+.sector{font-size:11.5px;color:var(--sub);margin-left:4px}
+.sighead{font-weight:700;font-size:13px;margin:12px 4px 4px}
 .empty{color:var(--sub);text-align:center;padding:30px 10px}
 .list .it{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .savebar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);background:#111827;color:#fff;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:6}
@@ -120,6 +129,13 @@ let remote = null;       // { sha, data } control 브랜치 설정
 let pending = {};        // 아직 저장 안 한 변경 { "items.005930.sell_price": 123, "amount_per_stock": ... }
 let tab = LS.get("tab") || "hold";
 let saveTimer = null, saving = false, lastErr = "";
+const openFold = new Set();      // 펼쳐 둔 카드 (화면을 다시 그려도 유지)
+function toggleFold(k, open) { open ? openFold.add(k) : openFold.delete(k); }
+const chartLink = code => `<a class="chart" href="https://www.stockplus.com/m/stocks/KOREA-A${code}" target="_blank" rel="noopener">📈 차트</a>`;
+const SIGNAME = { take: "익절 신호", rebuy: "재매수 신호" };
+const SIGSTATE = { confirmed: "금요일 확정", preview: "이 가격으로 금요일 마감하면 신호", near: "임박" };
+const sigList = v => (v.signals || []);
+const hasSig = v => sigList(v).some(x => x.state !== "near");
 
 function setting(path) {
   if (path in pending) return pending[path];
@@ -235,8 +251,10 @@ function holdNear(v, strategyOnly = false) {
   const n = (S?.settings?.near_pct ?? 3), it = strategyOnly ? {} : item(v.code), p = v.price, lv = v.levels || {};
   const near = (l) => l && Math.abs(dist(l, p)) <= n;
   if (v.exit) return "전량 매도 조건";
-  if (v.pending_full || v.pending_part || rebuySig(v.code)) return "확정 신호 있음";
-  if (v.week_action) return weekName(v.week_action[0]) + " 조건 (금요일 종가 기준)";
+  if (v.pending_full) return "전량 매도 확정";
+  const ns = sigList(v).find(x => x.state === "near");
+  if (ns) return `${SIGNAME[ns.type]} 임박 ${ns.dist.toFixed(1)}%`;
+  if (v.week_action && v.week_action[0] === "full") return "【전량 매도】 조건 (금요일 종가 기준)";
   if (near(lv.stop)) return "손절가 근접";
   if (near(lv.part)) return "일부 매도 가격 근접";
   if (near(lv.rebuy)) return "골든크로스 근접 가격 근접";
@@ -251,6 +269,10 @@ function rebuySig(code) {
   const r = (c.rebuys || []).find(x => x.code === code);
   return r ? { ...r, date: c.date } : null;
 }
+function sigRank(v) {
+  const r = { confirmed: 0, preview: 1, near: 2 };
+  return Math.min(999, ...sigList(v).map(x => r[x.state] * 100 + x.dist));
+}
 function friText() { return new Date(Date.now() + 9 * 3600e3).getUTCDay() === 5 ? "오늘 종가가" : "이번 주 금요일 종가가"; }
 function check(path, on, label, kind) {
   return `<label class="chk ${kind} ${on ? "on" : ""}"><input type="checkbox" ${on ? "checked" : ""} onchange="change('${path}', this.checked, 0)">${label}</label>`;
@@ -261,7 +283,7 @@ function holdingCard(v) {
   const it = item(v.code);
   const p = v.price;
   if (!v.stage) {
-    return `<div class="card" data-k="h:${v.code}"><div class="row"><div><span class="name">${esc(v.name)}</span><span class="code">${v.code}</span></div>
+    return `<div class="card" data-k="h:${v.code}"><div class="row"><div><span class="name">${esc(v.name)}</span><span class="code">${v.code}</span>${chartLink(v.code)}</div>
       <div class="price">${won(p)}</div></div><div class="badges"><span class="b warn">${esc(v.note || "계산 불가")}</span></div></div>`;
   }
   const lv = v.levels || {};
@@ -271,10 +293,10 @@ function holdingCard(v) {
   const partRatio = S?.settings?.part_ratio ?? 0.5;
   const rs = rebuySig(v.code), pp = v.pending_part, pf = v.pending_full;
   const sig = (pf ? `<div class="signal sell">🟦 금요일 확정: 【전량 매도】 · ${esc(pf.reason)}<div class="sub">15:20 종가 단일가 · ${it.stop_check ? "손절 체크 → 주문" : "손절 체크 안 함 → 알림만"}</div></div>` : "")
-    + (pp ? `<div class="signal sell">🟦 금요일 확정: 【일부 매도(익절) ${pp.qty}주】 · ${esc(pp.reason)}<div class="sub">장 시작 뒤 시장가 · ${it.take_check ? "익절 체크 → 주문" : "익절 체크 안 함 → 알림만"}</div></div>` : "")
-    + (rs && v.part ? `<div class="signal buy">🟥 ${esc(rs.date.slice(5))} 재매수 신호 · ${esc(rs.reason)}<div class="sub">아래 매수가를 정하고 [재매수·추가 매수 체크] → 장중 지정가</div></div>` : "")
+    + (pp ? `<div class="sub" style="margin:-4px 0 6px">익절 신호 주문: 장 시작 뒤 시장가 ${pp.qty}주 · ${it.take_check ? "익절 체크 → 주문" : "익절 체크 안 함 → 알림만"}</div>` : "")
+    + (rs && v.part ? `<div class="sub" style="margin:-4px 0 6px">재매수: 펼쳐서 매수가를 정하고 [재매수·추가 매수 체크] → 장중 지정가</div>` : "")
     + (v.exit ? `<div class="signal sell">🟦 【전량 매도】 조건 · ${esc(v.exit)}<div class="sub">${S?.settings?.stop_mode === "intraday" ? "장중 즉시 매도 설정" : "15:20 종가 단일가에서 다시 확인해 매도"}</div></div>`
-    : v.week_action && !pp && !pf ? `<div class="signal ${v.week_action[0] === "rebuy" ? "buy" : "sell"}" style="opacity:.85">⏳ ${friText()} 지금 가격이면 ${weekName(v.week_action[0])} 신호<div class="sub">${esc(v.week_action[1])}</div></div>` : "");
+    : v.week_action && v.week_action[0] === "full" && !pf ? `<div class="signal ${v.week_action[0] === "rebuy" ? "buy" : "sell"}" style="opacity:.85">⏳ ${friText()} 지금 가격이면 ${weekName(v.week_action[0])} 신호<div class="sub">${esc(v.week_action[1])}</div></div>` : "");
   const amt = S?.settings?.amount_per_stock || 1000000;
   const bp = Number(it.buy_price || v.buy_default || p);
   const mode = it.rebuy_mode || (v.part ? "sold" : "add");
@@ -285,8 +307,14 @@ function holdingCard(v) {
   const warnSell = it.sell_price && it.sell_price <= p ? `<div class="sub" style="color:var(--warn)">⚠️ 익절가가 현재가 이하 → 걸면 바로 팔립니다</div>` : "";
   const warnStop = it.stop_price && it.stop_price >= p ? `<div class="sub" style="color:var(--warn)">⚠️ 손절가가 현재가 이상 → 지금 바로 손절 조건입니다</div>` : "";
   const phase = v.part ? `<span class="b blue">익절 ${v.part.qty}주 후 · 재매수 대기</span>` : v.seen0 ? `<span class="b green">MACD 0 위 경험 → 0선 매도 켜짐</span>` : `<span class="b">아직 MACD 0 아래 (손절 -20%만)</span>`;
+  const sigs = sigList(v).filter(x => x.state !== "near").map(x =>
+    `<div class="signal ${x.type === "take" ? "sell" : "buy"}">${x.type === "take" ? "🟦" : "🟥"} ${SIGNAME[x.type]} · ${SIGSTATE[x.state]}${x.qty ? ` · ${x.qty}주` : ""}<div class="sub">${esc(x.reason)}</div></div>`).join("");
+  const nears = sigList(v).filter(x => x.state === "near").map(x =>
+    `<div class="sub" style="color:var(--warn);font-weight:700">⏳ ${SIGNAME[x.type]} 임박 (${x.dist.toFixed(1)}%) · ${esc(x.reason)}</div>`).join("");
+  const fk = "h:" + v.code;
+  const chkSum = [it.take_check && "익절✓", it.stop_check && "손절✓", it.rebuy_check && "재매수✓"].filter(Boolean).join(" ") || "체크 없음";
   return `<div class="card" data-k="h:${v.code}">
-    <div class="row"><div><span class="name">${esc(v.name)}</span><span class="code">${v.code}</span></div>
+    <div class="row"><div><span class="name">${esc(v.name)}</span><span class="code">${v.code}</span>${v.sector ? `<span class="sector">· ${esc(v.sector)}</span>` : ""}${chartLink(v.code)}</div>
       <div><div class="price ${cls(v.rate)}">${won(p)}</div><div class="sub" style="text-align:right">전일 대비 <b class="${cls(v.rate)}">${pct(v.rate, 2)}</b></div></div></div>
     <div class="row sub"><span>${v.qty}주 · 기준가 ${won(v.basis)} (${esc(v.start_date)})</span>
       <span>기준가 대비 <b class="${cls(v.vs_basis)}">${pct(v.vs_basis)}</b> · <b class="${cls(v.pnl)}">${won(v.pnl)}원</b></span></div>
@@ -294,7 +322,11 @@ function holdingCard(v) {
     <div class="badges">${holdNear(v) ? `<span class="b warn">⚠️ ${holdNear(v)}</span>` : ""}${phase}${v.in_universe ? "" : `<span class="b warn">대상 밖</span>`}
       ${v.weekly_up ? `<span class="b red">주봉 MACD ↑ 골든</span>` : `<span class="b blue">주봉 MACD ↓ 데드</span>`}
       <span class="b">MACD ${pct(v.m_pct)}</span><span class="b">간격 ${pct(v.gap_pct)}</span></div>
-    ${sig}${sellTarget}
+    ${sigs}${sig}${nears}
+    <div class="sumline"><span>익절가 ${it.sell_price ? `<b>${won(it.sell_price)}</b> <small class="${cls(dist(it.sell_price, p))}">${pct(dist(it.sell_price, p))}</small> ${ratioText}` : `<b class="sub">미설정</b>`}</span>
+      <span>손절가 <b>${won(it.stop_price || lv.stop)}</b> <small class="${cls(dist(it.stop_price || lv.stop, p))}">${pct(dist(it.stop_price || lv.stop, p))}</small> ${it.stop_price ? "(설정)" : "(전략 -20%)"}</span></div>
+    <details class="fold" ${openFold.has(fk) ? "open" : ""} ontoggle="toggleFold('${fk}', this.open)">
+    <summary><span>체크·가격 설정 <span class="sub">${chkSum}</span></span><span class="arrow"></span></summary>
     <div class="levels">
       ${lvRow("손절 -20% (전량, 15:20 종가)", lv.stop, p, v.code)}
       ${lv.part ? lvRow(`일부 매도 ${partRatio >= 0.5 ? "1/2" : "1/3"} (금 종가 이하)`, lv.part, p, v.code) : ""}
@@ -327,14 +359,14 @@ function holdingCard(v) {
       <details><summary>기준가(시작가) 바꾸기</summary>
         <div class="ctlrow"><span class="lbl">기준가</span>${stepper(`items.${v.code}.start`, it.start, v.basis)}</div>
         <div class="sub">바꾸면 손절 -20% 를 그 가격으로 다시 계산합니다.</div></details>
-    </div></div>`;
+    </div></details></div>`;
 }
 
 function confirmedCard(b) {
   const it = item(b.code);
   const c = S.confirmed;
   return `<div class="card" data-k="f:${b.code}">
-    <div class="row"><div><span class="name">${esc(b.name)}</span><span class="code">${b.code}</span></div>
+    <div class="row"><div><span class="name">${esc(b.name)}</span><span class="code">${b.code}</span>${(S.candidates.find(c => c.code === b.code) || {}).sector ? `<span class="sector">· ${esc(S.candidates.find(c => c.code === b.code).sector)}</span>` : ""}${chartLink(b.code)}</div>
       <div class="price">${won(b.close)}</div></div>
     <div class="signal buy">🟥 ${esc((c.week || c.date).slice(5))} 주봉 확정 신호 · MACD ${pct(b.m_pct)}</div>
     <div class="sub">매수 체크 + 매수가 → 장중 지정가 · 약 ${won(S.settings.amount_per_stock)}원어치 (${Math.floor(S.settings.amount_per_stock / (it.buy_price || b.close))}주). 기본 매수가는 확정 종가.</div>
@@ -345,7 +377,7 @@ function confirmedCard(b) {
 function candCard(c) {
   const it = item(c.code);
   return `<div class="card" data-k="c:${c.code}">
-    <div class="row"><div><span class="name">${esc(c.name)}</span><span class="code">${c.code}</span></div>
+    <div class="row"><div><span class="name">${esc(c.name)}</span><span class="code">${c.code}</span>${c.sector ? `<span class="sector">· ${esc(c.sector)}</span>` : ""}${chartLink(c.code)}</div>
       <div class="price">${won(c.price)}</div></div>
     ${c.signal ? `<div class="signal buy">🟥 ${friText()} 지금 가격이면 주봉 매수 신호</div>` : ""}
     <div class="levels">
@@ -364,13 +396,14 @@ function candCard(c) {
 }
 
 // ---------------------------------------------------------------- 화면
-const TABS = [["hold", "보유"], ["cand", "매수 후보"], ["kodex", "KODEX"], ["log", "기록"], ["set", "설정"]];
+const TABS = [["hold", "보유"], ["sig", "보유 신호"], ["cand", "매수 후보"], ["kodex", "KODEX"], ["log", "기록"], ["set", "설정"]];
 if (!TABS.some(([k]) => k === tab)) tab = "hold";
 
 function render() {
   document.getElementById("tabs").innerHTML = TABS.map(([k, t]) => {
     let cnt = "";
     if (S && k === "hold") cnt = S.holdings.length;
+    if (S && k === "sig") cnt = S.holdings.reduce((n, v) => n + sigList(v).filter(x => x.state !== "near").length, 0) || "";
     if (S && k === "cand") cnt = (S.confirmed?.buys || []).length || S.candidates.filter(c => c.signal).length || "";
     return `<button class="${tab === k ? "on" : ""}" onclick="tab='${k}';LS.set('tab','${k}');render()">${t}${cnt !== "" ? `<span class="cnt">${cnt}</span>` : ""}</button>`;
   }).join("");
@@ -386,10 +419,23 @@ function render() {
   let h = "";
   if (tab === "hold") {
     const hs = [...S.holdings].sort((a, b) => (a.vs_basis ?? 0) - (b.vs_basis ?? 0));
-    const urgent = hs.filter(v => holdNear(v, true)), rest = hs.filter(v => !holdNear(v, true));
-    h = `<div class="sec-title">① 지금 볼 종목 ${urgent.length} (확정 신호·매도 조건·주봉 신호·가격 ±${S.settings.near_pct}% 근접)</div>`
+    const sigd = hs.filter(hasSig).sort((a, b) => sigRank(a) - sigRank(b));
+    const others = hs.filter(v => !hasSig(v));
+    const urgent = others.filter(v => holdNear(v, true)).sort((a, b) => sigRank(a) - sigRank(b)), rest = others.filter(v => !holdNear(v, true));
+    h = (sigd.length ? `<div class="sec-title">① 익절·재매수 신호 ${sigd.length}</div>` + sigd.map(holdingCard).join("") : "")
+      + `<div class="sec-title">${sigd.length ? "②" : "①"} 지금 볼 종목 ${urgent.length} (신호 임박·매도 조건·가격 ±${S.settings.near_pct}% 근접)</div>`
       + (urgent.map(holdingCard).join("") || `<div class="card sub">없음</div>`)
-      + `<div class="sec-title">② 나머지 보유 ${rest.length}</div>` + rest.map(holdingCard).join("");
+      + `<div class="sec-title">${sigd.length ? "③" : "②"} 나머지 보유 ${rest.length}</div>` + rest.map(holdingCard).join("");
+  } else if (tab === "sig") {
+    const rows = [];
+    S.holdings.forEach(v => sigList(v).forEach(x => rows.push({ v, x })));
+    const rk = { confirmed: 0, preview: 1, near: 2 };
+    rows.sort((a, b) => rk[a.x.state] - rk[b.x.state] || a.x.dist - b.x.dist);
+    const seen = new Set();
+    h = `<div class="card sub">익절 신호: 기준가 +5% 이상에서 주봉 MACD 데드크로스 간격이 ${S.settings.sell_gap_pct ?? 3}% 이상 벌어짐 (금요일 종가).<br>재매수 신호: 익절한 종목이 판 가격보다 낮고 주봉 MACD 가 다시 골든크로스하거나 가까워짐.<br>확정 → 금요일 미리보기 → 임박(남은 % 작은 순) 순서입니다.</div>`
+      + (rows.filter(r => !seen.has(r.v.code) && seen.add(r.v.code)).map(r =>
+        `<div class="sighead">${r.x.type === "take" ? "🟦" : "🟥"} ${SIGNAME[r.x.type]} · ${SIGSTATE[r.x.state]}${r.x.state === "near" ? ` · ${r.x.dist.toFixed(1)}% 남음` : ""}</div>` + holdingCard(r.v)).join("")
+        || `<div class="card sub">지금은 익절·재매수 신호나 임박한 종목이 없습니다.</div>`);
   } else if (tab === "cand") {
     const conf = S.confirmed?.weekly ? (S.confirmed.buys || []) : [];
     const confCodes = new Set(conf.map(b => b.code));
