@@ -389,7 +389,7 @@ function candCard(c) {
     ${c.signal ? `<div class="signal buy">🟥 ${friText()} 지금 가격이면 주봉 매수 신호</div>` : ""}
     <div class="levels">
       <div class="lv"><span>골든크로스 가격 (금 종가가 이 위면)</span><span><b>${won(c.cross_price)}</b> <small class="${cls(c.dist)}">${pct(c.dist)}</small></span></div>
-      <div class="lv"><span>깊이 상한 (이 아래여야 MACD -3% 이하)</span><span>${won(c.deep_price)}</span></div>
+      ${c.deep_price <= c.price * 1.2 ? `<div class="lv"><span>⚠️ 깊이 상한 (금 종가가 이보다 높으면 MACD 가 -3% 보다 얕아져 신호 안 됨)</span><span><b>${won(c.deep_price)}</b> <small class="${cls(dist(c.deep_price, c.price))}">${pct(dist(c.deep_price, c.price))}</small></span></div>` : ""}
     </div>
     <div class="sub" style="margin:4px 0">${c.signal ? `현재가가 골든크로스 가격보다 <b class="up">${Math.abs(c.dist).toFixed(1)}% 높음</b> → 이대로 금요일에 마감하면 신호`
         : `금요일 종가가 <b class="up">${c.dist.toFixed(1)}% 더 올라야</b> 골든크로스`}</div>
