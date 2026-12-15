@@ -298,7 +298,8 @@ function holdingCard(v) {
   const ratio = Number(it.sell_ratio || 1);
   const qtySell = ratio >= 1 ? v.qty : Math.max(1, Math.floor(v.qty * ratio));
   const ratioText = qtySell >= v.qty ? "【전량 매도】" : `【일부 매도 ${qtySell}/${v.qty}주】`;
-  const partRatio = S?.settings?.part_ratio ?? 0.5;
+  const partRatio = ratio;   // 주봉 익절 신호도 종목 카드의 익절 수량을 씀
+  const ratioName = partRatio >= 1 ? "전량" : partRatio >= 0.5 ? "1/2" : "1/3";
   const rs = rebuySig(v.code), pp = v.pending_part, pf = v.pending_full;
   const sig = (pf ? `<div class="signal sell">🟦 금요일 확정: 【전량 매도】 · ${esc(pf.reason)}<div class="sub">15:20 종가 단일가 · ${it.stop_check ? "손절 체크 → 주문" : "손절 체크 안 함 → 알림만"}</div></div>` : "")
     + (pp ? `<div class="sub" style="margin:-4px 0 6px">익절 신호 주문: 장 시작 뒤 시장가 ${pp.qty}주 · ${it.take_check ? "익절 체크 → 주문" : "익절 체크 안 함 → 알림만"}</div>` : "")
@@ -342,7 +343,7 @@ function holdingCard(v) {
     <summary><span>체크·가격 설정 <span class="sub">${chkSum}</span></span><span class="arrow"></span></summary>
     <div class="levels">
       ${lvRow("손절 -20% (전량, 15:20 종가)", lv.stop, p, v.code)}
-      ${lv.part ? lvRow(`일부 매도 ${partRatio >= 0.5 ? "1/2" : "1/3"} (금 종가 이하)`, lv.part, p, v.code) : ""}
+      ${lv.part ? lvRow(`익절 ${ratioName} (금 종가 이하)`, lv.part, p, v.code) : ""}
       ${lv.sold ? lvRow("익절 가격 (이보다 낮아야 재매수 신호)", lv.sold, p) : ""}
       ${lv.rebuy ? lvRow("골든크로스 근접 (금 종가 이상)", lv.rebuy, p) : ""}
       ${lv.zero ? lvRow("MACD 0선 → 전량 (금 종가 미만)", lv.zero, p, v.code) : ""}
@@ -351,7 +352,7 @@ function holdingCard(v) {
     ${v.note ? `<div class="sub">${esc(v.note)}</div>` : ""}
     <div class="ctl">
       <div class="ctlrow">${check(`items.${v.code}.take_check`, it.take_check, "익절 체크", "buy")}
-        <span class="sub">${checkText(it.take_check, `익절가 ${won(it.sell_price)}원 지정가 + 주봉 일부 매도 신호 때 장중 시장가 ${partRatio >= 0.5 ? "1/2" : "1/3"}`)}</span></div>
+        <span class="sub">${checkText(it.take_check, `익절가 ${won(it.sell_price)}원 지정가 + 주봉 익절 신호 때 장중 시장가 · 같은 익절 수량`)}</span></div>
       <div class="ctlrow"><span class="lbl">익절가 ▲</span>${stepper(`items.${v.code}.sell_price`, it.sell_price, v.basis * 1.05)}</div>
       <div class="sub">비워 두면 지정가 주문 없이 <b>주봉 익절 신호</b>(기준가 +5% ${won(v.basis * 1.05)}원 이상 + MACD)만 씁니다. 가격을 넣으면 그 가격에 지정가로 미리 걸어 둡니다.</div>${warnSell}
       <div class="ctlrow"><span class="lbl">익절 수량</span><span class="seg">
@@ -527,9 +528,7 @@ function settingsView() {
         <button onclick="change('amount_per_stock', ${(s('amount_per_stock') || 0) + 100000})">+10만</button></div>
       <label>전략 종목 수 (새로 산 종목 기준, 기존 보유 제외)</label>
       <input inputmode="numeric" value="${s('slots') ?? 10}" onchange="change('slots', Number(this.value))">
-      <label>주봉 일부 매도 비율</label>
-      <select onchange="change('part_ratio', Number(this.value))">${[[0.5, "1/2 (권장, 백테스트 기준)"], [0.3334, "1/3"]].map(([r, t]) => `<option value="${r}" ${Math.abs((s('part_ratio') ?? 0.5) - r) < .01 ? "selected" : ""}>${t}</option>`).join("")}</select>
-      <label>일부 매도 간격 기준 (주가 대비 %, 데드크로스 후 이만큼 벌어지면)</label>
+      <label>익절 신호 간격 기준 (주가 대비 %, 데드크로스 후 이만큼 벌어지면)</label>
       <input inputmode="decimal" value="${s('sell_gap_pct') ?? 3}" onchange="change('sell_gap_pct', Number(this.value))">
       <div class="sub">백테스트: 3% 가 가장 좋았고, 2% 면 1/3 매도가 나았습니다.</div>
       <label>골든 유지 중 매수 신호 기준 (MACD 와 시그널 차이가 MACD 깊이의 몇 % 이내)</label>
@@ -539,9 +538,9 @@ function settingsView() {
       <select onchange="change('stop_mode', this.value)">
         <option value="close" ${s('stop_mode') !== "intraday" ? "selected" : ""}>15:20 종가 단일가 (권장)</option>
         <option value="intraday" ${s('stop_mode') === "intraday" ? "selected" : ""}>장중 닿으면 즉시</option></select>
-      <label>설정 매도가로 팔 때 기본 수량</label>
+      <label>익절 기본 수량 (주봉 익절 신호·설정 익절가 공통)</label>
       <select onchange="change('default_sell_ratio', Number(this.value))">${[[0.3334, "1/3 (일부 매도)"], [0.5, "1/2 (일부 매도)"], [1, "전량"]].map(([r, t]) => `<option value="${r}" ${Math.abs((s('default_sell_ratio') ?? 0.3334) - r) < .01 ? "selected" : ""}>${t}</option>`).join("")}</select>
-      <div class="sub">설정 익절가에만 쓰입니다. 종목 카드에서 따로 고르면 그 종목은 그 값을 씁니다.</div>
+      <div class="sub">종목 카드에서 익절 수량을 따로 고르면 그 종목은 그 값을 씁니다. 백테스트는 1/2 기준.</div>
       <label>근접 범위 (%)</label>
       <input inputmode="decimal" value="${s('near_pct') ?? 3}" onchange="change('near_pct', Number(this.value))">
       <div class="sub" style="margin-top:10px">실주문 ON/OFF 는 안전을 위해 PC 에서만 바꿀 수 있습니다.</div>
