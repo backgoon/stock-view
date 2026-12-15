@@ -125,7 +125,7 @@ function setting(path) {
 function item(code) {
   const f = k => setting(`items.${code}.${k}`);
   return { buy_check: !!f("buy_check"), sell_check: !!f("sell_check"), add_check: !!f("add_check"),
-           buy_price: f("buy_price"), sell_price: f("sell_price"), sell_ratio: f("sell_ratio") || 1, start: f("start") };
+           buy_price: f("buy_price"), sell_price: f("sell_price"), sell_ratio: f("sell_ratio") || setting("default_sell_ratio") || 0.3334, start: f("start") };
 }
 function change(path, val) {
   pending[path] = val;
@@ -375,6 +375,9 @@ function settingsView() {
       <select onchange="change('stop_mode', this.value)">
         <option value="close" ${s('stop_mode') !== "intraday" ? "selected" : ""}>15:20 종가 기준 (백테스트와 같음, 권장)</option>
         <option value="intraday" ${s('stop_mode') === "intraday" ? "selected" : ""}>장중 닿으면 즉시</option></select>
+      <label>설정 매도가로 팔 때 기본 수량</label>
+      <select onchange="change('default_sell_ratio', Number(this.value))">${[[0.3334, "1/3 (일부 매도)"], [0.5, "1/2 (일부 매도)"], [1, "전량"]].map(([r, t]) => `<option value="${r}" ${Math.abs((s('default_sell_ratio') ?? 0.3334) - r) < .01 ? "selected" : ""}>${t}</option>`).join("")}</select>
+      <div class="sub">종목 카드에서 따로 고르면 그 종목은 그 값을 씁니다. 전략 매도 신호(손절·본전·주봉·20일 정리)는 항상 전량입니다.</div>
       <label>근접 범위 (%)</label>
       <input inputmode="decimal" value="${s('near_pct') ?? 3}" onchange="change('near_pct', Number(this.value))">
       <div class="sub" style="margin-top:10px">실주문 ON/OFF 는 안전을 위해 PC 에서만 바꿀 수 있습니다.</div>
