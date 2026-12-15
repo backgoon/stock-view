@@ -129,7 +129,7 @@ function setting(path) {
 }
 function item(code) {
   const f = k => setting(`items.${code}.${k}`);
-  return { buy_check: !!f("buy_check"), take_check: !!(f("take_check") ?? f("sell_check")), stop_check: !!(f("stop_check") ?? f("sell_check")), rebuy_check: !!f("rebuy_check"),
+  return { buy_check: !!f("buy_check"), take_check: !!(f("take_check") ?? f("sell_check")), stop_check: !!(f("stop_check") ?? f("sell_check")), rebuy_check: !!f("rebuy_check"), rebuy_mode: f("rebuy_mode"),
            buy_price: f("buy_price"), sell_price: f("sell_price"), stop_price: f("stop_price"), sell_ratio: f("sell_ratio") || setting("default_sell_ratio") || 0.3334, start: f("start") };
 }
 function change(path, val, delay = 2500) {
@@ -217,13 +217,13 @@ function lvRow(label, lvl, p, code) {
 function stepper(path, value, base, opts = {}) {
   const v = value ?? "";
   const step = (f) => `${Math.round((Number(value || base) * (1 + f)))}`;
-  return `<div class="stepper">
+  return `${opts.cur ? `<div class="ctlrow"><button class="setbtn take" onclick="change('${path}', ${Math.round(opts.cur)})">현재가 ${won(opts.cur)}</button><span class="sub">누르면 매수가가 현재가로 → 체크하면 바로 체결</span></div>` : ""}<div class="stepper">
     <button onclick="change('${path}', ${step(-0.05)})">-5%</button>
     <button onclick="change('${path}', ${step(-0.01)})">-1%</button>
     <input inputmode="numeric" value="${v === "" ? "" : Math.round(v)}" placeholder="${won(base)}" onchange="change('${path}', this.value ? Number(this.value.replace(/,/g,'')) : null)">
     <button onclick="change('${path}', ${step(0.01)})">+1%</button>
     <button onclick="change('${path}', ${step(0.05)})">+5%</button>
-    ${value != null && value !== "" ? `<button title="전략가로 되돌리기" onclick="change('${path}', null)">↺</button>` : ""}
+    ${value != null && value !== "" ? `<button title="기본값으로 되돌리기" onclick="change('${path}', null)">↺</button>` : ""}
   </div>`;
 }
 function checkText(on, what) {
@@ -235,23 +235,21 @@ function holdNear(v, strategyOnly = false) {
   const n = (S?.settings?.near_pct ?? 3), it = strategyOnly ? {} : item(v.code), p = v.price, lv = v.levels || {};
   const near = (l) => l && Math.abs(dist(l, p)) <= n;
   if (v.exit) return "전량 매도 조건";
-  if (confirmedFor(v.code)) return "확정 신호 있음";
+  if (v.pending_full || v.pending_part || rebuySig(v.code)) return "확정 신호 있음";
   if (v.week_action) return weekName(v.week_action[0]) + " 조건 (금요일 종가 기준)";
   if (near(lv.stop)) return "손절가 근접";
   if (near(lv.part)) return "일부 매도 가격 근접";
-  if (near(lv.rebuy)) return "재매수 가격 근접";
+  if (near(lv.rebuy)) return "골든크로스 근접 가격 근접";
   if (near(lv.zero)) return "MACD 0선 가격 근접";
   if (near(it.stop_price)) return "설정 손절가 근접";
   if (near(it.sell_price)) return "설정 익절가 근접";
   return "";
 }
 const weekName = k => ({ full: "【전량 매도】", part: "【일부 매도】", rebuy: "재매수", buy: "매수" })[k] || k;
-function confirmedFor(code) {
+function rebuySig(code) {
   const c = S?.confirmed; if (!c) return null;
-  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-  if (c.date < today && S.updated.slice(11, 16) >= "09:00" && S.updated.slice(0, 10) === today) return null;   // 오늘 시가 주문 시간이 지남
-  const sell = (c.sells || []).find(x => x.code === code), re = (c.rebuys || []).find(x => x.code === code);
-  return sell || re ? { sell, re, date: c.date } : null;
+  const r = (c.rebuys || []).find(x => x.code === code);
+  return r ? { ...r, date: c.date } : null;
 }
 function friText() { return new Date(Date.now() + 9 * 3600e3).getUTCDay() === 5 ? "오늘 종가가" : "이번 주 금요일 종가가"; }
 function check(path, on, label, kind) {
@@ -271,18 +269,22 @@ function holdingCard(v) {
   const qtySell = ratio >= 1 ? v.qty : Math.max(1, Math.floor(v.qty * ratio));
   const ratioText = qtySell >= v.qty ? "【전량 매도】" : `【일부 매도 ${qtySell}/${v.qty}주】`;
   const partRatio = S?.settings?.part_ratio ?? 0.5;
-  const cf = confirmedFor(v.code);
-  const cfText = cf ? (cf.sell ? `🟦 ${esc(cf.date.slice(5))} 확정: ${cf.sell.kind === "full" ? "【전량 매도】" : `【일부 매도 ${cf.sell.qty}주】`} · ${esc(cf.sell.reason)}<div class="sub">다음 거래일 08:30~09:00 시가 · ${it.stop_check ? "손절 체크 → 주문" : "손절 체크 안 함 → 알림만"}</div>`
-      : `🟥 ${esc(cf.date.slice(5))} 확정: 재매수 신호 ${cf.re.qty}주 · ${esc(cf.re.reason)}<div class="sub">${it.rebuy_check ? "재매수 체크 → 다음 거래일 시가 매수" : "아래 [재매수 체크]를 하면 다음 거래일 시가에 삽니다"}</div>`) : "";
-  const sig = (cf ? `<div class="signal ${cf.sell ? "sell" : "buy"}">${cfText}</div>` : "")
-    + (v.exit ? `<div class="signal sell">🟦 【전량 매도】 조건 · ${esc(v.exit)}<div class="sub">${S?.settings?.stop_mode === "intraday" ? "장중 즉시 매도 설정" : "오늘 종가로 확정되면 다음 거래일 시가에 매도"}</div></div>`
-    : v.week_action && !cf ? `<div class="signal ${v.week_action[0] === "rebuy" ? "buy" : "sell"}" style="opacity:.85">⏳ ${friText()} 지금 가격이면 ${weekName(v.week_action[0])} 신호<div class="sub">${esc(v.week_action[1])}</div></div>` : "");
+  const rs = rebuySig(v.code), pp = v.pending_part, pf = v.pending_full;
+  const sig = (pf ? `<div class="signal sell">🟦 금요일 확정: 【전량 매도】 · ${esc(pf.reason)}<div class="sub">15:20 종가 단일가 · ${it.stop_check ? "손절 체크 → 주문" : "손절 체크 안 함 → 알림만"}</div></div>` : "")
+    + (pp ? `<div class="signal sell">🟦 금요일 확정: 【일부 매도(익절) ${pp.qty}주】 · ${esc(pp.reason)}<div class="sub">장 시작 뒤 시장가 · ${it.take_check ? "익절 체크 → 주문" : "익절 체크 안 함 → 알림만"}</div></div>` : "")
+    + (rs && v.part ? `<div class="signal buy">🟥 ${esc(rs.date.slice(5))} 재매수 신호 · ${esc(rs.reason)}<div class="sub">아래 매수가를 정하고 [재매수·추가 매수 체크] → 장중 지정가</div></div>` : "")
+    + (v.exit ? `<div class="signal sell">🟦 【전량 매도】 조건 · ${esc(v.exit)}<div class="sub">${S?.settings?.stop_mode === "intraday" ? "장중 즉시 매도 설정" : "15:20 종가 단일가에서 다시 확인해 매도"}</div></div>`
+    : v.week_action && !pp && !pf ? `<div class="signal ${v.week_action[0] === "rebuy" ? "buy" : "sell"}" style="opacity:.85">⏳ ${friText()} 지금 가격이면 ${weekName(v.week_action[0])} 신호<div class="sub">${esc(v.week_action[1])}</div></div>` : "");
+  const amt = S?.settings?.amount_per_stock || 1000000;
+  const bp = Number(it.buy_price || v.buy_default || p);
+  const mode = it.rebuy_mode || (v.part ? "sold" : "add");
+  const buyQty = mode === "sold" && v.part ? v.part.qty : Math.floor(amt / bp);
   const sellTarget = (it.sell_price ? `<div class="sub">설정 익절가 ${won(it.sell_price)} <b class="${cls(dist(it.sell_price, p))}">${pct(dist(it.sell_price, p))}</b> · ${ratioText}</div>` : "")
     + (it.stop_price ? `<div class="sub">설정 손절가 ${won(it.stop_price)} <b class="${cls(dist(it.stop_price, p))}">${pct(dist(it.stop_price, p))}</b> · 【전량 매도】</div>` : "");
-  const stopTime = S?.settings?.stop_mode === "intraday" ? "장중 닿으면 즉시" : "종가가 이 아래면 다음 거래일 시가에";
+  const stopTime = S?.settings?.stop_mode === "intraday" ? "장중 닿으면 즉시" : "15:20 에 이 아래면 종가 단일가로";
   const warnSell = it.sell_price && it.sell_price <= p ? `<div class="sub" style="color:var(--warn)">⚠️ 익절가가 현재가 이하 → 걸면 바로 팔립니다</div>` : "";
   const warnStop = it.stop_price && it.stop_price >= p ? `<div class="sub" style="color:var(--warn)">⚠️ 손절가가 현재가 이상 → 지금 바로 손절 조건입니다</div>` : "";
-  const phase = v.part ? `<span class="b blue">일부 매도 후 · 재매수 대기</span>` : v.seen0 ? `<span class="b green">MACD 0 위 경험 → 0선 매도 켜짐</span>` : `<span class="b">아직 MACD 0 아래 (손절 -20%만)</span>`;
+  const phase = v.part ? `<span class="b blue">익절 ${v.part.qty}주 후 · 재매수 대기</span>` : v.seen0 ? `<span class="b green">MACD 0 위 경험 → 0선 매도 켜짐</span>` : `<span class="b">아직 MACD 0 아래 (손절 -20%만)</span>`;
   return `<div class="card" data-k="h:${v.code}">
     <div class="row"><div><span class="name">${esc(v.name)}</span><span class="code">${v.code}</span></div>
       <div><div class="price ${cls(v.rate)}">${won(p)}</div><div class="sub" style="text-align:right">전일 대비 <b class="${cls(v.rate)}">${pct(v.rate, 2)}</b></div></div></div>
@@ -294,27 +296,34 @@ function holdingCard(v) {
       <span class="b">MACD ${pct(v.m_pct)}</span><span class="b">간격 ${pct(v.gap_pct)}</span></div>
     ${sig}${sellTarget}
     <div class="levels">
-      ${lvRow("손절 -20% (전량, 일봉 종가)", lv.stop, p, v.code)}
+      ${lvRow("손절 -20% (전량, 15:20 종가)", lv.stop, p, v.code)}
       ${lv.part ? lvRow(`일부 매도 ${partRatio >= 0.5 ? "1/2" : "1/3"} (금 종가 이하)`, lv.part, p, v.code) : ""}
-      ${lv.rebuy ? lvRow("재매수 신호 (금 종가 이상)", lv.rebuy, p) : ""}
+      ${lv.sold ? lvRow("익절 가격 (이보다 낮아야 재매수 신호)", lv.sold, p) : ""}
+      ${lv.rebuy ? lvRow("골든크로스 근접 (금 종가 이상)", lv.rebuy, p) : ""}
       ${lv.zero ? lvRow("MACD 0선 → 전량 (금 종가 미만)", lv.zero, p, v.code) : ""}
     </div>
     <div class="sub">주봉 가격은 금요일 종가로만 판단합니다. 간격 = (시그널 - MACD) ÷ 주가, + 면 데드크로스 쪽.</div>
     ${v.note ? `<div class="sub">${esc(v.note)}</div>` : ""}
     <div class="ctl">
       <div class="ctlrow">${check(`items.${v.code}.take_check`, it.take_check, "익절 체크", "buy")}
-        <span class="sub">${checkText(it.take_check, `익절가 ${won(it.sell_price)}원에 지정가 매도`)}</span></div>
+        <span class="sub">${checkText(it.take_check, `익절가 ${won(it.sell_price)}원 지정가 + 주봉 일부 매도 신호 때 장중 시장가 ${partRatio >= 0.5 ? "1/2" : "1/3"}`)}</span></div>
       <div class="ctlrow"><span class="lbl">익절가 ▲</span>${stepper(`items.${v.code}.sell_price`, it.sell_price, p * 1.1)}</div>
       <div class="sub">현재가보다 위. 지정가로 미리 걸어 둡니다. 전략과 별개로 직접 정하는 가격입니다.</div>${warnSell}
       <div class="ctlrow"><span class="lbl">익절 수량</span><span class="seg">
         ${[[1, "전량"], [0.5, "1/2"], [0.3334, "1/3"]].map(([r, t]) => `<button class="${Math.abs(ratio - r) < .01 ? "on" : ""}" onclick="change('items.${v.code}.sell_ratio', ${r})">${t}</button>`).join("")}
       </span><span class="ratio-label" style="color:var(--sell)">${ratioText}</span></div>
+      ${v.qty < 3 ? `<div class="sub">보유 ${v.qty}주라 나눌 수 없어 1주만 팔아도 ${v.qty === 1 ? "전량" : "절반"}입니다.</div>` : ""}
       <div class="ctlrow" style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">${check(`items.${v.code}.stop_check`, it.stop_check, "손절 체크", "sell")}
-        <span class="sub">${checkText(it.stop_check, "손절 -20%·설정 손절가·주봉 일부 매도·0선 매도를 다음 날 시가에 실행")}</span></div>
+        <span class="sub">${checkText(it.stop_check, "손절 -20%·설정 손절가·주봉 0선을 15:20 종가 단일가로 전량 매도")}</span></div>
       <div class="ctlrow"><span class="lbl">손절가 ▼</span>${stepper(`items.${v.code}.stop_price`, it.stop_price, lv.stop || p)}</div>
       <div class="sub">현재가보다 아래. ${stopTime} <b>【전량 매도】</b>. 비워 두면 전략 손절가(${won(lv.stop)})만 적용.</div>${warnStop}
-      ${v.part || cf?.re ? `<div class="ctlrow" style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">${check(`items.${v.code}.rebuy_check`, it.rebuy_check, "재매수 체크", "buy")}
-        <span class="sub">${checkText(it.rebuy_check, "재매수 신호가 확정되면 판 수량만큼 다음 날 시가에 매수")}</span></div>` : ""}
+      <div class="ctlrow" style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">${check(`items.${v.code}.rebuy_check`, it.rebuy_check, "재매수·추가 매수 체크", "buy")}
+        <span class="sub">${checkText(it.rebuy_check, `${won(bp)}원에 ${buyQty}주 지정가 매수 (${bp >= p ? "현재가 이상이라 바로 체결" : "이 가격까지 내려오면 체결"})`)}</span></div>
+      <div class="ctlrow"><span class="lbl">매수 수량</span><span class="seg">
+        ${v.part ? `<button class="${mode === "sold" ? "on" : ""}" onclick="change('items.${v.code}.rebuy_mode', 'sold')">판 만큼 ${v.part.qty}주</button>` : ""}
+        <button class="${mode === "add" ? "on" : ""}" onclick="change('items.${v.code}.rebuy_mode', 'add')">추가 매수 ${won(amt)}원어치</button></span></div>
+      <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${v.code}.buy_price`, it.buy_price, v.buy_default || p, { cur: p })}</div>
+      <div class="sub">기본값은 ${v.part ? `익절 가격(${won(v.part.price)}) -5%` : "전일 종가 -5%"}. 미리 체크해 두면 이 가격까지 내려올 때 삽니다. 체결되면 체크가 자동으로 풀립니다.</div>
       <details><summary>기준가(시작가) 바꾸기</summary>
         <div class="ctlrow"><span class="lbl">기준가</span>${stepper(`items.${v.code}.start`, it.start, v.basis)}</div>
         <div class="sub">바꾸면 손절 -20% 를 그 가격으로 다시 계산합니다.</div></details>
@@ -324,15 +333,14 @@ function holdingCard(v) {
 function confirmedCard(b) {
   const it = item(b.code);
   const c = S.confirmed;
-  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-  const done = c.date < today && S.updated.slice(11, 16) >= "09:00";
   return `<div class="card" data-k="f:${b.code}">
     <div class="row"><div><span class="name">${esc(b.name)}</span><span class="code">${b.code}</span></div>
       <div class="price">${won(b.close)}</div></div>
     <div class="signal buy">🟥 ${esc((c.week || c.date).slice(5))} 주봉 확정 신호 · MACD ${pct(b.m_pct)}</div>
-    <div class="sub">${done ? "시가 주문 시간(08:30~09:00)이 지났습니다." : `다음 거래일 08:30~09:00 시가 주문 · 약 ${won(S.settings.amount_per_stock)}원어치 (${Math.floor(S.settings.amount_per_stock / b.close)}주)`}</div>
+    <div class="sub">매수 체크 + 매수가 → 장중 지정가 · 약 ${won(S.settings.amount_per_stock)}원어치 (${Math.floor(S.settings.amount_per_stock / (it.buy_price || b.close))}주). 기본 매수가는 확정 종가.</div>
     <div class="ctl"><div class="ctlrow">${check(`items.${b.code}.buy_check`, it.buy_check, "매수 체크", "buy")}
-      <span class="sub">${checkText(it.buy_check, "다음 날 시가에 매수")}</span></div></div></div>`;
+      <span class="sub">${checkText(it.buy_check, `${won(it.buy_price || b.close)}원 지정가 매수 (장중)`)}</span></div>
+      <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${b.code}.buy_price`, it.buy_price, b.close, { cur: (S.candidates.find(c => c.code === b.code) || {}).price })}</div></div></div>`;
 }
 function candCard(c) {
   const it = item(c.code);
@@ -349,7 +357,9 @@ function candCard(c) {
     <div class="badges"><span class="b">주봉 MACD ${pct(c.m_pct)}</span><span class="b">지난주 ${pct(c.m_prev_pct)}</span><span class="b">간격 ${pct(c.gap_pct)}</span></div>
     <div class="ctl">
       <div class="ctlrow">${check(`items.${c.code}.buy_check`, it.buy_check, "매수 체크", "buy")}
-        <span class="sub">${checkText(it.buy_check, `금요일 종가로 신호가 확정되면 다음 거래일 시가에 ${won(S?.settings?.amount_per_stock)}원어치 매수`)}</span></div>
+        <span class="sub">${checkText(it.buy_check, `${won(it.buy_price || c.buy_default)}원 지정가로 ${won(S?.settings?.amount_per_stock)}원어치 매수 (장중)`)}</span></div>
+      <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${c.code}.buy_price`, it.buy_price, c.buy_default || c.price, { cur: c.price })}</div>
+      <div class="sub">기본 매수가는 전일 종가. 신호를 보고 직접 판단해 체크하세요 (주봉 신호는 금요일 종가로 확정).</div>
     </div></div>`;
 }
 
@@ -384,7 +394,7 @@ function render() {
     const conf = S.confirmed?.weekly ? (S.confirmed.buys || []) : [];
     const confCodes = new Set(conf.map(b => b.code));
     const sig = S.candidates.filter(c => c.signal && !confCodes.has(c.code)), rest = S.candidates.filter(c => !c.signal);
-    h = (conf.length ? `<div class="sec-title">① ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${conf.length}종목 → 다음 거래일 시가 매수 (MACD 깊은 순, 위에서부터 빈 자리만큼)</div>` + conf.map(confirmedCard).join("") : "")
+    h = (conf.length ? `<div class="sec-title">① ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${conf.length}종목 (MACD 깊은 순) · 체크 + 매수가 → 장중 지정가</div>` + conf.map(confirmedCard).join("") : "")
       + `<div class="sec-title">${conf.length ? "②" : "①"} 이번 주 신호 미리보기 ${sig.length}종목 (금요일 종가가 지금 가격이면 신호)</div>` + (sig.map(candCard).join("") || `<div class="card sub">없음</div>`)
       + `<div class="sec-title">${conf.length ? "③" : "②"} 대기 (골든크로스 가격에 가까운 순) · 전체 대상 ${S.universe}종목</div>` + rest.slice(0, 30).map(candCard).join("")
       + `<div class="card sub">매수 조건: 주봉 MACD 가 주가의 -3% 이하인 깊은 곳에서 시그널선을 위로 뚫을 때 (금요일 종가로 확정).</div>`;
@@ -452,7 +462,7 @@ function settingsView() {
       <div class="sub">백테스트: 3% 가 가장 좋았고, 2% 면 1/3 매도가 나았습니다.</div>
       <label>손절 매도 시점</label>
       <select onchange="change('stop_mode', this.value)">
-        <option value="close" ${s('stop_mode') !== "intraday" ? "selected" : ""}>종가 확정 → 다음 날 시가 (백테스트와 같음, 권장)</option>
+        <option value="close" ${s('stop_mode') !== "intraday" ? "selected" : ""}>15:20 종가 단일가 (권장)</option>
         <option value="intraday" ${s('stop_mode') === "intraday" ? "selected" : ""}>장중 닿으면 즉시</option></select>
       <label>설정 매도가로 팔 때 기본 수량</label>
       <select onchange="change('default_sell_ratio', Number(this.value))">${[[0.3334, "1/3 (일부 매도)"], [0.5, "1/2 (일부 매도)"], [1, "전량"]].map(([r, t]) => `<option value="${r}" ${Math.abs((s('default_sell_ratio') ?? 0.3334) - r) < .01 ? "selected" : ""}>${t}</option>`).join("")}</select>
