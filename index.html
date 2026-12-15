@@ -140,8 +140,8 @@ const chartLink = code => {      // 증권플러스 앱의 종목 화면(stockpl
 };
 const capText = x => !x ? "" : x >= 1e12 ? (x / 1e12).toFixed(x >= 1e13 ? 0 : 1) + "조" : Math.round(x / 1e8).toLocaleString("ko-KR") + "억";
 const meta = (sector, cap) => (sector || cap) ? `<span class="sector">· ${[esc(sector || ""), capText(cap) && "시총 " + capText(cap)].filter(Boolean).join(" · ")}</span>` : "";
-const SIGNAME = { take: "익절 신호", rebuy: "재매수 신호" };
-const SIGSTATE = { confirmed: "금요일 확정", preview: "이 가격으로 금요일 마감하면 신호", near: "임박" };
+const SIGNAME = { take: "익절 신호", rebuy: "재매수 신호", buy: "추가 매수 신호" };
+const SIGSTATE = { confirmed: "금요일 확정", preview: "이 가격으로 금요일 마감하면 신호", zone: "지금 조건 (깊은 골든·간격 작음)", near: "임박" };
 const sigList = v => (v.signals || []);
 const hasSig = v => sigList(v).some(x => x.state !== "near");
 
@@ -278,7 +278,7 @@ function rebuySig(code) {
   return r ? { ...r, date: c.date } : null;
 }
 function sigRank(v) {
-  const r = { confirmed: 0, preview: 1, near: 2 };
+  const r = { confirmed: 0, preview: 1, zone: 1, near: 2 };
   return Math.min(999, ...sigList(v).map(x => r[x.state] * 100 + x.dist));
 }
 function friText() { return new Date(Date.now() + 9 * 3600e3).getUTCDay() === 5 ? "오늘 종가가" : "이번 주 금요일 종가가"; }
@@ -391,12 +391,14 @@ function candCard(c) {
   return `<div class="card" data-k="c:${c.code}">
     <div class="row"><div><span class="name">${esc(c.name)}</span><span class="code">${c.code}</span>${meta(c.sector, c.cap)}${chartLink(c.code)}</div>
       <div class="price">${won(c.price)}</div></div>
-    ${c.signal ? `<div class="signal buy">🟥 ${friText()} 지금 가격이면 주봉 매수 신호</div>` : ""}
+    ${c.kind === "hold" ? `<div class="signal buy">🟥 깊은 곳에서 골든 ${c.weeks}주째 · 시그널과 차이 ${Math.round(c.ratio)}% (기준 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내) → 지금 매수 신호</div>`
+      : c.signal ? `<div class="signal buy">🟥 ${friText()} 지금 가격이면 주봉 매수 신호</div>` : ""}
     <div class="levels">
-      <div class="lv"><span>골든크로스 가격 (금 종가가 이 위면)</span><span><b>${won(c.cross_price)}</b> <small class="${cls(c.dist)}">${pct(c.dist)}</small></span></div>
+      <div class="lv"><span>${c.kind === "hold" ? "골든 유지 하한 (금 종가가 이 아래면 다시 데드크로스)" : "골든크로스 가격 (금 종가가 이 위면)"}</span><span><b>${won(c.cross_price)}</b> <small class="${cls(c.dist)}">${pct(c.dist)}</small></span></div>
       ${c.deep_price <= c.price * 1.2 ? `<div class="lv"><span>⚠️ 깊이 상한 (금 종가가 이보다 높으면 MACD 가 -3% 보다 얕아져 신호 안 됨)</span><span><b>${won(c.deep_price)}</b> <small class="${cls(dist(c.deep_price, c.price))}">${pct(dist(c.deep_price, c.price))}</small></span></div>` : ""}
     </div>
-    <div class="sub" style="margin:4px 0">${c.signal ? `현재가가 골든크로스 가격보다 <b class="up">${Math.abs(c.dist).toFixed(1)}% 높음</b> → 이대로 금요일에 마감하면 신호`
+    <div class="sub" style="margin:4px 0">${c.kind === "hold" ? `MACD 가 시그널 위에 있지만 차이가 작아 골든크로스 직후와 비슷한 자리`
+        : c.signal ? `현재가가 골든크로스 가격보다 <b class="up">${Math.abs(c.dist).toFixed(1)}% 높음</b> → 이대로 금요일에 마감하면 신호`
         : `금요일 종가가 <b class="up">${c.dist.toFixed(1)}% 더 올라야</b> 골든크로스`}</div>
     <div class="badges"><span class="b">주봉 MACD ${pct(c.m_pct)}</span><span class="b">지난주 ${pct(c.m_prev_pct)}</span><span class="b">간격 ${pct(c.gap_pct)}</span></div>
     <details class="fold" ${openFold.has("c:${c.code}") ? "open" : ""} ontoggle="toggleFold('c:${c.code}', this.open)">
@@ -436,28 +438,28 @@ function render() {
     const sigd = hs.filter(hasSig).sort((a, b) => sigRank(a) - sigRank(b));
     const others = hs.filter(v => !hasSig(v));
     const urgent = others.filter(v => holdNear(v, true)).sort((a, b) => sigRank(a) - sigRank(b)), rest = others.filter(v => !holdNear(v, true));
-    h = (sigd.length ? `<div class="sec-title">① 익절·재매수 신호 ${sigd.length}</div>` + sigd.map(holdingCard).join("") : "")
+    h = (sigd.length ? `<div class="sec-title">① 익절·재매수·추가 매수 신호 ${sigd.length}</div>` + sigd.map(holdingCard).join("") : "")
       + `<div class="sec-title">${sigd.length ? "②" : "①"} 지금 볼 종목 ${urgent.length} (신호 임박·매도 조건·가격 ±${S.settings.near_pct}% 근접)</div>`
       + (urgent.map(holdingCard).join("") || `<div class="card sub">없음</div>`)
       + `<div class="sec-title">${sigd.length ? "③" : "②"} 나머지 보유 ${rest.length}</div>` + rest.map(holdingCard).join("");
   } else if (tab === "sig") {
     const rows = [];
     S.holdings.forEach(v => sigList(v).forEach(x => rows.push({ v, x })));
-    const rk = { confirmed: 0, preview: 1, near: 2 };
+    const rk = { confirmed: 0, preview: 1, zone: 1, near: 2 };
     rows.sort((a, b) => rk[a.x.state] - rk[b.x.state] || a.x.dist - b.x.dist);
     const seen = new Set();
-    h = `<div class="card sub">익절 신호: 기준가 +5% 이상에서 주봉 MACD 데드크로스 간격이 ${S.settings.sell_gap_pct ?? 3}% 이상 벌어짐 (금요일 종가).<br>재매수 신호: 익절한 종목이 판 가격보다 낮고 주봉 MACD 가 다시 골든크로스하거나 가까워짐.<br>확정 → 금요일 미리보기 → 임박(남은 % 작은 순) 순서입니다.</div>`
+    h = `<div class="card sub">익절 신호: 기준가 +5% 이상에서 주봉 MACD 데드크로스 간격이 ${S.settings.sell_gap_pct ?? 3}% 이상 벌어짐 (금요일 종가).<br>재매수 신호: 익절한 종목이 판 가격보다 낮고 주봉 MACD 가 다시 골든크로스하거나 가까워짐.<br>추가 매수 신호: 주봉 MACD 가 -3% 이하 깊은 곳에서 골든크로스했거나, 이미 골든인데 시그널과 차이가 MACD 깊이의 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내. 살지는 직접 판단 (재매수·추가 매수 체크).<br>확정 → 금요일 미리보기 → 임박(남은 % 작은 순) 순서입니다.</div>`
       + (rows.filter(r => !seen.has(r.v.code) && seen.add(r.v.code)).map(r =>
         `<div class="sighead">${r.x.type === "take" ? "🟦" : "🟥"} ${SIGNAME[r.x.type]} · ${SIGSTATE[r.x.state]}${r.x.state === "near" ? ` · ${r.x.dist.toFixed(1)}% 남음` : ""}</div>` + holdingCard(r.v)).join("")
-        || `<div class="card sub">지금은 익절·재매수 신호나 임박한 종목이 없습니다.</div>`);
+        || `<div class="card sub">지금은 익절·재매수·추가 매수 신호나 임박한 종목이 없습니다.</div>`);
   } else if (tab === "cand") {
     const conf = S.confirmed?.weekly ? (S.confirmed.buys || []) : [];
     const confCodes = new Set(conf.map(b => b.code));
     const sig = S.candidates.filter(c => c.signal && !confCodes.has(c.code)), rest = S.candidates.filter(c => !c.signal);
     h = (conf.length ? `<div class="sec-title">① ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${conf.length}종목 (MACD 깊은 순) · 체크 + 매수가 → 장중 지정가</div>` + conf.map(confirmedCard).join("") : "")
-      + `<div class="sec-title">${conf.length ? "②" : "①"} 이번 주 신호 미리보기 ${sig.length}종목 (금요일 종가가 지금 가격이면 신호)</div>` + (sig.map(candCard).join("") || `<div class="card sub">없음</div>`)
+      + `<div class="sec-title">${conf.length ? "②" : "①"} 매수 신호 ${sig.length}종목 (이번 주 골든크로스 미리보기 → 깊은 골든·간격 작음)</div>` + (sig.map(candCard).join("") || `<div class="card sub">없음</div>`)
       + `<div class="sec-title">${conf.length ? "③" : "②"} 대기 (골든크로스 가격에 가까운 순) · 전체 대상 ${S.universe}종목</div>` + rest.slice(0, 30).map(candCard).join("")
-      + `<div class="card sub">매수 조건: 주봉 MACD 가 주가의 -3% 이하인 깊은 곳에서 시그널선을 위로 뚫을 때 (금요일 종가로 확정).</div>`;
+      + `<div class="card sub">매수 조건: 주봉 MACD 가 주가의 -3% 이하인 깊은 곳에서 시그널선을 위로 뚫을 때 (금요일 종가로 확정). 이미 뚫었어도 시그널과 차이가 MACD 깊이의 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내면 매수 신호.</div>`;
   } else if (tab === "kodex") {
     h = kodexView();
   } else if (tab === "log") {
@@ -520,6 +522,9 @@ function settingsView() {
       <label>일부 매도 간격 기준 (주가 대비 %, 데드크로스 후 이만큼 벌어지면)</label>
       <input inputmode="decimal" value="${s('sell_gap_pct') ?? 3}" onchange="change('sell_gap_pct', Number(this.value))">
       <div class="sub">백테스트: 3% 가 가장 좋았고, 2% 면 1/3 매도가 나았습니다.</div>
+      <label>골든 유지 중 매수 신호 기준 (MACD 와 시그널 차이가 MACD 깊이의 몇 % 이내)</label>
+      <input inputmode="decimal" value="${s('buy_gap_ratio_pct') ?? 20}" onchange="change('buy_gap_ratio_pct', Number(this.value))">
+      <div class="sub">예: MACD -31%, 시그널 -36% → 차이 5 ÷ 31 = 16% → 20% 기준이면 신호. 크게 하면 신호가 많아집니다.</div>
       <label>손절 매도 시점</label>
       <select onchange="change('stop_mode', this.value)">
         <option value="close" ${s('stop_mode') !== "intraday" ? "selected" : ""}>15:20 종가 단일가 (권장)</option>
