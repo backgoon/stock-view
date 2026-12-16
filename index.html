@@ -239,20 +239,25 @@ const cls = x => x > 0 ? "up" : x < 0 ? "down" : "";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const dist = (lvl, p) => lvl ? (lvl / p - 1) * 100 : null;
 
+const tickOf = p => p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000;   // 호가 단위
+const toTick = p => { const t = tickOf(p); return Math.round(p / t) * t; };
 function lvRow(label, lvl, p, code) {
   if (!lvl) return "";
   const d = dist(lvl, p);
   const field = lvl < p ? "stop_price" : "sell_price";
-  const btn = code ? `<button class="setbtn ${lvl < p ? "stop" : "take"}" onclick="change('items.${code}.${field}', ${Math.round(lvl)}, 0)">→ ${lvl < p ? "손절가" : "익절가"}</button>` : "";
+  const btn = code ? `<button class="setbtn ${lvl < p ? "stop" : "take"}" onclick="change('items.${code}.${field}', ${toTick(lvl)}, 0)">→ ${lvl < p ? "손절가" : "익절가"}</button>` : "";
   return `<div class="lv"><span>${label}</span><span>${won(lvl)} <small class="${cls(d)}">${pct(d)}</small>${btn}</span></div>`;
 }
 function stepper(path, value, base, opts = {}) {
   const v = value ?? "";
-  const step = (f) => `${Math.round((Number(value || base) * (1 + f)))}`;
+  const step = (f) => {                           // 호가 단위로 맞추고, 최소 한 호가는 움직임
+    const cur = toTick(Number(value || base)), nxt = toTick(cur * (1 + f));
+    return `${nxt !== cur ? nxt : cur + Math.sign(f) * tickOf(cur)}`;
+  };
   return `${opts.cur ? `<div class="ctlrow"><button class="setbtn take" onclick="change('${path}', ${Math.round(opts.cur)})">현재가 ${won(opts.cur)}</button><span class="sub">누르면 매수가가 현재가로 → 체크하면 바로 체결</span></div>` : ""}<div class="stepper">
     <button onclick="change('${path}', ${step(-0.05)})">-5%</button>
     <button onclick="change('${path}', ${step(-0.01)})">-1%</button>
-    <input inputmode="numeric" value="${v === "" ? "" : Math.round(v)}" placeholder="${won(base)}" onchange="change('${path}', this.value ? Number(this.value.replace(/,/g,'')) : null)">
+    <input inputmode="numeric" value="${v === "" ? "" : Math.round(v)}" placeholder="${won(toTick(Number(base)))}" onchange="change('${path}', this.value ? toTick(Number(this.value.replace(/,/g,''))) : null)">
     <button onclick="change('${path}', ${step(0.01)})">+1%</button>
     <button onclick="change('${path}', ${step(0.05)})">+5%</button>
     ${value != null && value !== "" ? `<button title="기본값으로 되돌리기" onclick="change('${path}', null)">↺</button>` : ""}
