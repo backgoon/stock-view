@@ -83,6 +83,7 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .err{color:#dc2626;font-size:13px;margin-top:8px;white-space:pre-wrap}
 .sec-title{font-weight:700;margin:14px 4px 6px;color:var(--sub);font-size:13px}
 .acct{display:flex;gap:14px;font-size:12px;color:#cbd5e1;margin-top:4px;flex-wrap:wrap}
+.acct{row-gap:3px}.acct .up{color:#fca5a5}.acct .down{color:#93c5fd}.acct .idxrow{flex-basis:100%;display:flex;gap:12px}.acct .idx{white-space:nowrap}.acct .idx b{color:#fff;font-weight:700}
 </style>
 </head>
 <body>
@@ -405,7 +406,7 @@ function candCard(c) {
   const it = item(c.code);
   return `<div class="card" data-k="c:${c.code}">
     <div class="row"><div><span class="name">${esc(c.name)}</span><span class="code">${c.code}</span>${meta(c.sector, c.cap)}${chartLink(c.code)}</div>
-      <div class="price">${won(c.price)}</div></div>
+      <div><div class="price ${cls(c.rate)}">${won(c.price)}</div>${c.rate != null ? `<div class="sub" style="text-align:right">전일 대비 <b class="${cls(c.rate)}">${pct(c.rate, 2)}</b></div>` : ""}</div></div>
     ${c.kind === "hold" ? `<div class="signal buy">🟥 깊은 곳에서 골든 ${c.weeks}주째 · 시그널과 차이 ${Math.round(c.ratio)}% (기준 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내) → 지금 매수 신호</div>`
       : c.signal ? `<div class="signal buy">🟥 ${friText()} 지금 가격이면 주봉 매수 신호</div>` : ""}
     <div class="levels">
@@ -436,14 +437,15 @@ function render() {
     if (S && k === "hold") cnt = S.holdings.length;
     if (S && k === "sig") cnt = S.holdings.reduce((n, v) => n + sigList(v).filter(x => x.state !== "near").length, 0) || "";
     if (S && k === "cand") cnt = (S.confirmed?.buys || []).length || S.candidates.filter(c => c.signal).length || "";
-    return `<button class="${tab === k ? "on" : ""}" onclick="tab='${k}';LS.set('tab','${k}');render()">${t}${cnt !== "" ? `<span class="cnt">${cnt}</span>` : ""}</button>`;
+    return `<button class="${tab === k ? "on" : ""}" onclick="goTab('${k}')">${t}${cnt !== "" ? `<span class="cnt">${cnt}</span>` : ""}</button>`;
   }).join("");
   if (S) {
     document.getElementById("mkt").textContent = `${S.market} · ${S.updated.slice(5, 16)}`;
     document.getElementById("live").innerHTML = S.live ? `<span class="pill live-on">실주문 ON</span>`
       : S.pc_live && S.live_pause ? `<span class="pill live-off">실주문 멈춤</span>` : `<span class="pill live-off">실주문 OFF</span>`;
     const a = S.account || {};
-    document.getElementById("acct").innerHTML = `<span>평가 ${won(a.total)}원</span><span>주문가능 ${won(a.cash)}원</span><span>종목당 ${won(S.settings.amount_per_stock)}원</span>`;
+    document.getElementById("acct").innerHTML = `<span>평가 ${won(a.total)}원</span><span>주문가능 ${won(a.cash)}원</span><span>종목당 ${won(S.settings.amount_per_stock)}원</span>`
+      + `<span class="idxrow">` + (S.index || []).map(x => `<span class="idx">${esc(x.name)} <b>${x.value.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> <span class="${cls(x.rate)}">${x.change > 0 ? "▲" : x.change < 0 ? "▼" : ""}${Math.abs(x.change).toFixed(2)} (${pct(x.rate, 2)})</span></span>`).join("") + `</span>`;
   }
   const m = document.getElementById("main");
   if (!cfg().token || tab === "set") { m.innerHTML = settingsView(); renderSaveBar(); return; }
@@ -493,7 +495,7 @@ function kodexView() {
   const vsBasis = basis && p ? (p / basis - 1) * 100 : null;
   const crossFar = k.cross_price && p && k.cross_price > p * 1.2;
   return `<div class="card">
-    <div class="row"><div><span class="name">${esc(k.name)}</span><span class="code">${k.code} · 퇴직연금 · 알림만</span></div>
+    <div class="row"><div><span class="name">${esc(k.name)}</span><span class="code">${k.code} · 퇴직연금 · 알림만</span>${chartLink(k.code)}</div>
       <div><div class="price ${cls(k.rate)}">${won(p)}</div><div class="sub" style="text-align:right">전일 대비 <b class="${cls(k.rate)}">${pct(k.rate, 2)}</b></div></div></div>
     ${k.buy_signal ? `<div class="signal buy">🟥 ${friText()} 지금 가격이면 주봉 매수 신호</div>` : ""}${k.exit ? `<div class="signal sell">🟦 【전량 매도】 조건 · ${esc(k.exit)}</div>` : ""}
     ${k.week_action ? `<div class="signal ${k.week_action[0] === "rebuy" ? "buy" : "sell"}">⏳ ${friText()} 지금 가격이면 ${weekName(k.week_action[0])} 신호 · ${esc(k.week_action[1])}</div>` : ""}
@@ -603,6 +605,27 @@ function renderSaveBar() {
 
 render();
 if (cfg().token) refresh();
+function goTab(k) {
+  if (k === tab) return;
+  tab = k; LS.set("tab", k); render(); window.scrollTo(0, 0);
+  document.querySelector("#tabs button.on")?.scrollIntoView({ inline: "center", block: "nearest" });
+}
+(() => {                                        // 좌우로 밀면 옆 탭으로 (입력칸·탭 줄·가로 스크롤 안은 제외)
+  let x0 = null, y0 = 0, t0 = 0;
+  document.addEventListener("touchstart", e => {
+    const el = e.target;
+    if (e.touches.length !== 1 || el.closest("input, select, textarea, #tabs, .stepper, .seg, .scroll")) { x0 = null; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+  }, { passive: true });
+  document.addEventListener("touchend", e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - t0 > 800) return;
+    const i = TABS.findIndex(([k]) => k === tab), j = i + (dx < 0 ? 1 : -1);
+    if (j >= 0 && j < TABS.length) goTab(TABS[j][0]);
+  }, { passive: true });
+})();
 let fastUntil = 0;
 setInterval(() => { if (cfg().token && !saving && document.visibilityState === "visible" && Date.now() >= fastUntil) refresh(); }, 30000);
 setInterval(() => { if (cfg().token && !saving && document.visibilityState === "visible" && Date.now() < fastUntil) refresh(); }, 5000);
