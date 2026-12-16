@@ -637,6 +637,7 @@ function kodexView() {
   return `<div class="card">
     <div class="row"><div><span class="name">${esc(k.name)}</span><span class="code">${k.code} · 퇴직연금 · 알림만</span>${chartLink(k.code)}</div>
       <div><div class="price ${cls(k.rate)}">${won(p)}</div><div class="sub" style="text-align:right">전일 대비 <b class="${cls(k.rate)}">${pct(k.rate, 2)}</b></div></div></div>
+    ${srLine(k.lv, p)}
     ${k.buy_signal ? `<div class="signal buy">🟥 ${friText()} 지금 가격이면 주봉 매수 신호</div>` : ""}${k.exit ? `<div class="signal sell">🟦 【전량 매도】 조건 · ${esc(k.exit)}</div>` : ""}
     ${k.week_action ? `<div class="signal ${k.week_action[0] === "rebuy" ? "buy" : "sell"}">⏳ ${friText()} 지금 가격이면 ${weekName(k.week_action[0])} 신호 · ${esc(k.week_action[1])}</div>` : ""}
     <div class="badges">${k.weekly_up ? `<span class="b red">주봉 MACD ↑ 골든</span>` : `<span class="b blue">주봉 MACD ↓ 데드</span>`}
