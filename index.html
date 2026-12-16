@@ -73,7 +73,7 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .list .it{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .logcard{padding:4px 14px 10px}.logcard details.fold{margin-top:0;border-top:0}
 .logcard .scroll{max-height:55vh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:6px}
-.srline{font-size:12.5px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:2px 6px}.srline small{color:#6b7280}.srline .dot{color:#9ca3af}.refb{background:#ecfdf5;color:#047857;font-weight:700}.srwarn{color:var(--warn);font-weight:700}.srbad{color:#dc2626;font-weight:700}
+.srline{font-size:12.5px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:2px 6px}.srline small{color:#6b7280}.srline .dot{color:#9ca3af}.sellb{background:#fef2f2;color:#b91c1c;font-weight:700}.watchb{background:#fffbeb;color:#b45309;font-weight:700}.volb{background:#eef2ff;color:#4338ca;font-weight:700}.refb{background:#ecfdf5;color:#047857;font-weight:700}.srwarn{color:var(--warn);font-weight:700}.srbad{color:#dc2626;font-weight:700}
 .ordline{font-size:13px;font-weight:700;margin:6px 0 0;padding:6px 8px;border-radius:8px;background:#eff6ff;color:#1d4ed8}
 .ordline.wait{background:#fffbeb;color:#b45309}.ordline.ok{background:#f0fdf4;color:#15803d}.ordline.bad{background:#fef2f2;color:#b91c1c}
 .daytag{font-size:12px;color:var(--sub);font-weight:700;padding:8px 0 2px}
@@ -416,7 +416,20 @@ function confirmedCard(b) {
       <span class="sub">${checkText(it.buy_check, `${won(it.buy_price || b.close)}원 지정가 매수 (장중)`)}</span></div>
       <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${b.code}.buy_price`, it.buy_price, b.close, { cur: (S.candidates.find(c => c.code === b.code) || {}).price })}</div></div></details></div>`;
 }
-const refRank = lv => !lv ? 9 : lv.ref ? 0 : lv.brk60 ? 1 : lv.near_sup ? 2 : 9;   // 일봉 참고: 조건 충족 → 60일선 돌파 → 지지 근처
+// 정렬·배지용 판정 (STRATEGY.md 8-1, 백테스트 안 한 참고 규칙). 화면의 지금 가격으로 다시 계산
+function lvFlags(lv, p) {
+  if (!lv || !p) return {};
+  const hd = lv.hi20 ? (p / lv.hi20 - 1) * 100 : null, a60 = lv.ma60 ? p > lv.ma60 : lv.above60;
+  const brkHi = lv.hi20 ? p > lv.hi20 : false, vol = !!lv.vol_up;
+  return {
+    a60, hd, brkHi, vol,
+    sellHi: !a60 && hd != null && Math.abs(hd) <= 2,                        // 60일선 아래 + 20일 고점 ±2% → 일부 매도 검토
+    supBroken: lv.low20 ? p < lv.low20 : !!lv.sup_broken,                     // 20일 저점 아래 → 손절 검토
+    brkVol: vol && (lv.brk60 || (brkHi && a60)),                             // 60일선 돌파·고점 돌파 + 거래량 → 매수 기회
+    nearHi: a60 && !brkHi && hd != null && hd >= -2,                         // 60일선 위 고점 2% 이내 → 돌파 대기
+  };
+}
+const refRank = (lv, p) => { const f = lvFlags(lv, p); return !lv ? 9 : f.brkVol ? 0 : lv.ref ? 1 : lv.brk60 || f.brkHi ? 2 : lv.near_sup ? 3 : 9; };   // 일봉 참고: 돌파+거래량 → 조건 충족 → 돌파 → 지지 근처
 function srLine(lv, p) {                         // 지지·저항 + 일봉 참고 (매매 신호 아님, 보는 용도)
   if (!lv || !p) return "";
   const d = x => (x / p - 1) * 100, sup = lv.sup, res = lv.res || [];
@@ -425,7 +438,18 @@ function srLine(lv, p) {                         // 지지·저항 + 일봉 참�
   const resTxt = res.length ? `<span>저항 <b>${won(res[0].price)}</b> <small>${pct(d(res[0].price))} ${esc(res[0].label)}</small>${res[1] ? ` → ${won(res[1].price)} <small>${esc(res[1].label)}</small>` : ""}</span>` : `<span>저항 없음 (20일 고점 위)</span>`;
   return `<div class="srline">${supTxt}${resTxt}</div>
     <div class="srline sub">일봉 참고: <b class="${lv.d_golden ? "up" : "down"}">${lv.d_golden ? "골든" : "데드"} ${lv.d_days}일째</b> · 힘 ${lv.d_stronger ? "강해짐" : "약해짐"}${[["20일선", lv.ma20], ["60일선", lv.ma60]].filter(([, x]) => x).map(([n, x]) => ` · ${n} ${won(x)} <b class="${p > x ? "up" : "down"}">${p > x ? "위" : "아래"}</b>`).join("")}</div>
-    ${lv.brk60 || lv.near_sup ? `<div class="srline">${lv.brk60 ? `<span class="b refb">🚀 60일선 돌파 (3일 이내)</span>` : ""}${lv.near_sup ? `<span class="b refb">🛟 지지 근처 (2% 이내)</span>` : ""}<small>참고만 · 백테스트 안 함</small></div>` : ""}
+    ${(() => {
+      const f = lvFlags(lv, p), bs = [
+        f.supBroken && `<span class="b sellb">🔴 지지 깨짐 (20일 저점 ${won(lv.low20)} 아래) → 손절 검토</span>`,
+        f.sellHi && `<span class="b sellb">🔴 60일선 아래 + 20일 고점 ${won(lv.hi20)} 근처 → 일부 매도 검토</span>`,
+        lv.brk60 && `<span class="b refb">🚀 60일선 돌파 (3일 이내)</span>`,
+        f.brkHi && `<span class="b refb">⛰ 20일 고점 ${won(lv.hi20)} 돌파</span>`,
+        f.nearHi && `<span class="b watchb">👀 고점 ${won(lv.hi20)} 근처 (${pct(f.hd)}) → 돌파 대기</span>`,
+        lv.near_sup && `<span class="b refb">🛟 지지 근처 (2% 이내)</span>`,
+        lv.vol_ratio && lv.vol_ratio >= 1.5 && `<span class="b volb">📢 거래량 ${lv.vol_ratio.toFixed(1)}배 (20일 평균 대비)</span>`,
+      ].filter(Boolean);
+      return bs.length ? `<div class="srline">${bs.join("")}<small>참고만 · 백테스트 안 함</small></div>` : "";
+    })()}
     ${lv.ref ? `<div class="srline"><span class="b refb">📎 일봉 참고 조건 충족</span><small>일봉 골든 5~9일째 · 주봉 데드·간격 2주 축소 · MACD 0 아래 · 20일선 위 (신호 아님, 참고만)</small></div>` : ""}`;
 }
 function candCard(c) {
@@ -436,6 +460,8 @@ function candCard(c) {
     ${srLine(c.lv, c.price)}
     ${c.kind === "hold" ? `<div class="signal buy">🟥 깊은 곳에서 골든 ${c.weeks}주째 · 시그널과 차이 ${Math.round(c.ratio)}% (기준 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내) → 지금 매수 신호</div>`
       : c.signal ? `<div class="signal buy">🟥 ${friText()} 지금 가격이면 주봉 매수 신호</div>` : ""}
+    ${(c.signal || c.kind === "hold") && c.lv?.ma60 ? (c.price > c.lv.ma60 ? `<div class="srline"><span class="b refb">60일선 위</span></div>`
+      : `<div class="srline"><span class="b watchb">⚠️ 60일선 아래</span><small>백테스트: 60일선 아래 신호만 샀을 때 연 +2.7% (위 +10.2%)</small></div>`) : ""}
     <div class="levels">
       <div class="lv"><span>${c.kind === "hold" ? "골든 유지 하한 (금 종가가 이 아래면 다시 데드크로스)" : "골든크로스 가격 (금 종가가 이 위면)"}</span><span><b>${won(c.cross_price)}</b> <small class="${cls(c.dist)}">${pct(c.dist)}</small></span></div>
       ${c.deep_price <= c.price * 1.2 ? `<div class="lv"><span>⚠️ 깊이 상한 (금 종가가 이보다 높으면 MACD 가 -3% 보다 얕아져 신호 안 됨)</span><span><b>${won(c.deep_price)}</b> <small class="${cls(dist(c.deep_price, c.price))}">${pct(dist(c.deep_price, c.price))}</small></span></div>` : ""}
@@ -491,7 +517,7 @@ function render() {
   if (!S) { m.innerHTML = `<div class="empty">${esc(lastErr || "불러오는 중…")}</div>`; renderSaveBar(); return; }
   let h = "";
   if (tab === "hold") {
-    // 정렬: ① 오늘 거래(가장 최근 주문이 위) ② 매도 신호 ③ 일봉 참고(조건 충족·60일선 돌파·지지 근처) ④ 매수 신호 ⑤ 나머지는 계좌 수익률 높은 순
+    // 정렬: ① 오늘 거래(가장 최근 주문이 위) ② 매도 검토 ③ 매수 기회 ④ 관망 ⑤ 나머지는 계좌 수익률 높은 순
     const day = (S.updated || "").slice(0, 10), last = {};
     (S.orders || []).filter(o => ["placed", "filled", "cancelled", "cancel_failed", "failed", "expired"].includes(o.status))
       .forEach(o => { if ((o.t || "") > (last[o.code] || "")) last[o.code] = o.t || ""; });
@@ -500,11 +526,20 @@ function render() {
     const sigOf = (v, sell) => sigList(v).some(x => x.state !== "near" && (x.type === "take") === sell);
     const traded = S.holdings.filter(v => v.code in last).sort((a, b) => last[b.code].localeCompare(last[a.code]));
     const left = S.holdings.filter(v => !(v.code in last));
-    const sells = left.filter(v => sigOf(v, true)).sort((a, b) => sigRank(a) - sigRank(b) || byPnl(a, b));
-    const buys = left.filter(v => !sigOf(v, true) && sigOf(v, false)).sort((a, b) => sigRank(a) - sigRank(b) || byPnl(a, b));
-    const refs = left.filter(v => !hasSig(v) && refRank(v.lv) < 9).sort((a, b) => refRank(a.lv) - refRank(b.lv) || byPnl(a, b));
-    const rest = left.filter(v => !hasSig(v) && refRank(v.lv) === 9).sort(byPnl);
-    const secs = [["오늘 거래 (최근 주문 순)", traded], ["매도 신호", sells], ["📎 일봉 참고 (조건 충족 → 60일선 돌파 → 지지 근처, 신호 아님)", refs], ["매수 신호 (재매수·추가 매수)", buys], ["나머지 보유 (계좌 수익률 높은 순)", rest]].filter(([, l]) => l.length);
+    // ② 매도 검토 ③ 매수 기회 ④ 관망 ⑤ 나머지 (지금 대응해야 하는 순서)
+    const grp = v => {
+      const f = lvFlags(v.lv, v.price);
+      if (sigOf(v, true) || f.sellHi || f.supBroken) return 2;
+      if (sigOf(v, false) || f.brkVol) return 3;
+      if (f.nearHi || v.lv?.near_sup || v.lv?.ref || v.lv?.brk60 || f.brkHi) return 4;
+      return 5;
+    };
+    const by = (g, cmp) => left.filter(v => grp(v) === g).sort(cmp);
+    const sells = by(2, (a, b) => sigOf(b, true) - sigOf(a, true) || sigRank(a) - sigRank(b) || byPnl(a, b));
+    const buys = by(3, (a, b) => sigOf(b, false) - sigOf(a, false) || sigRank(a) - sigRank(b) || byPnl(a, b));
+    const watch = by(4, byPnl), rest = by(5, byPnl);
+    const secs = [["오늘 거래 (최근 주문 순)", traded], ["🔴 매도 검토 (익절 신호 · 60일선 아래 고점 근처 · 지지 깨짐)", sells], ["🟢 매수 기회 (주봉 매수 신호 · 돌파 + 거래량)", buys],
+      ["👀 관망 (고점 근처 돌파 대기 · 지지 근처 · 일봉 참고)", watch], ["나머지 보유 (계좌 수익률 높은 순)", rest]].filter(([, l]) => l.length);
     h = secs.map(([t, l], i) => `<div class="sec-title">${"①②③④⑤"[i]} ${t} ${l.length}</div>` + l.map(holdingCard).join("")).join("");
   } else if (tab === "sig") {
     const rows = [];
@@ -521,15 +556,15 @@ function render() {
     const confCodes = new Set(conf.map(b => b.code));
     const sig = S.candidates.filter(c => c.signal && !confCodes.has(c.code));
     const shown = new Set([...confCodes, ...sig.map(c => c.code)]);
-    const waitRef = S.candidates.filter(c => !c.signal && refRank(c.lv) < 9 && !(S.refs || []).some(r => r.code === c.code));   // 대기 후보 중 60일선 돌파·지지 근처
-    const refs = [...(S.refs || []).filter(c => !shown.has(c.code)), ...waitRef].sort((a, b) => refRank(a.lv) - refRank(b.lv) || a.lv.d_days - b.lv.d_days);
+    const waitRef = S.candidates.filter(c => !c.signal && refRank(c.lv, c.price) < 9 && !(S.refs || []).some(r => r.code === c.code));   // 대기 후보 중 돌파·지지 근처
+    const refs = [...(S.refs || []).filter(c => !shown.has(c.code)), ...waitRef].sort((a, b) => refRank(a.lv, a.price) - refRank(b.lv, b.price) || a.lv.d_days - b.lv.d_days);
     const refCodes = new Set(refs.map(c => c.code));
     const rest = S.candidates.filter(c => !c.signal && !refCodes.has(c.code));
-    let no = 0;                                   // 순서: 일봉 참고 → 주봉 확정 → 매수 신호 → 대기
+    let no = 0;                                   // 순서: 주봉 확정 → 매수 신호 → 일봉 참고 → 대기 (60일선 위·아래는 배지만, 백테스트상 정렬 효과 없음)
     const num = () => "①②③④"[no++];
-    h = (refs.length ? `<div class="sec-title">${num()} 📎 일봉 참고 ${refs.length}종목 (조건 충족 → 60일선 돌파 → 지지 근처, 신호 아님)</div>` + refs.map(c => c.cross_price ? candCard(c) : refCard(c)).join("") : "")
-      + (conf.length ? `<div class="sec-title">${num()} ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${conf.length}종목 (MACD 깊은 순) · 체크 + 매수가 → 장중 지정가</div>` + conf.map(confirmedCard).join("") : "")
+    h = (conf.length ? `<div class="sec-title">${num()} ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${conf.length}종목 (MACD 깊은 순) · 체크 + 매수가 → 장중 지정가</div>` + conf.map(confirmedCard).join("") : "")
       + `<div class="sec-title">${num()} 매수 신호 ${sig.length}종목 (이번 주 골든크로스 미리보기 → 깊은 골든·간격 작음)</div>` + (sig.map(candCard).join("") || `<div class="card sub">없음</div>`)
+      + (refs.length ? `<div class="sec-title">${num()} 📎 일봉 참고 ${refs.length}종목 (돌파+거래량 → 조건 충족 → 돌파 → 지지 근처, 신호 아님)</div>` + refs.map(c => c.cross_price ? candCard(c) : refCard(c)).join("") : "")
       + `<div class="sec-title">${num()} 대기 (골든크로스 가격에 가까운 순) · 전체 대상 ${S.universe}종목</div>` + rest.slice(0, 30).map(candCard).join("")
       + `<div class="card sub">매수 조건: 주봉 MACD 가 주가의 -3% 이하인 깊은 곳에서 시그널선을 위로 뚫을 때 (금요일 종가로 확정). 이미 뚫었어도 시그널과 차이가 MACD 깊이의 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내면 매수 신호.</div>`;
   } else if (tab === "kodex") {
