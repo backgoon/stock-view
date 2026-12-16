@@ -252,7 +252,7 @@ function stepper(path, value, base, opts = {}) {
 }
 function checkText(on, what) {
   if (!on) return "체크 안 함 → 알림만 받음";
-  return S?.live ? `✅ ${what}` : `☑️ 체크됨 · ${what} 예정 (지금은 실주문 OFF라 주문 안 나감)`;
+  return S?.live ? `✅ ${what}` : `☑️ 체크됨 · ${what} 예정 (지금은 실주문 ${S?.pc_live && S?.live_pause ? "멈춤" : "OFF"}이라 주문 안 나감)`;
 }
 function holdNear(v, strategyOnly = false) {
   if (!v.stage) return "";
@@ -436,7 +436,8 @@ function render() {
   }).join("");
   if (S) {
     document.getElementById("mkt").textContent = `${S.market} · ${S.updated.slice(5, 16)}`;
-    document.getElementById("live").innerHTML = S.live ? `<span class="pill live-on">실주문 ON</span>` : `<span class="pill live-off">실주문 OFF</span>`;
+    document.getElementById("live").innerHTML = S.live ? `<span class="pill live-on">실주문 ON</span>`
+      : S.pc_live && S.live_pause ? `<span class="pill live-off">실주문 멈춤</span>` : `<span class="pill live-off">실주문 OFF</span>`;
     const a = S.account || {};
     document.getElementById("acct").innerHTML = `<span>평가 ${won(a.total)}원</span><span>주문가능 ${won(a.cash)}원</span><span>종목당 ${won(S.settings.amount_per_stock)}원</span>`;
   }
@@ -543,7 +544,11 @@ function settingsView() {
       <div class="sub">종목 카드에서 익절 수량을 따로 고르면 그 종목은 그 값을 씁니다. 백테스트는 1/2 기준.</div>
       <label>근접 범위 (%)</label>
       <input inputmode="decimal" value="${s('near_pct') ?? 3}" onchange="change('near_pct', Number(this.value))">
-      <div class="sub" style="margin-top:10px">실주문 ON/OFF 는 안전을 위해 PC 에서만 바꿀 수 있습니다.</div>
+      <label>실주문</label>
+      <div class="ctlrow">${check('live_pause', !!s('live_pause'), "실주문 멈춤 (알림만 받기)", "sell")}</div>
+      <div class="sub">지금: <b>${S?.live ? "실주문 ON" : S?.pc_live && S?.live_pause ? "멈춤 (PC 는 켜짐)" : "OFF (PC 스위치 꺼짐)"}</b>.
+        PC 스위치가 주 스위치이고, 폰에서는 멈추거나 멈춤을 풀 수만 있습니다 (PC 가 꺼져 있으면 폰으로 켤 수 없음).
+        멈추면 체크는 그대로 남고 주문은 연습 기록만 됩니다. 이미 낸 주문은 취소되지 않으니 증권사 앱에서 확인하세요. 반영까지 약 1분.</div>
     </div>` : "";
   return `${strat}
     <div class="card form">
