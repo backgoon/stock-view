@@ -465,14 +465,20 @@ function render() {
   if (!S) { m.innerHTML = `<div class="empty">${esc(lastErr || "불러오는 중…")}</div>`; renderSaveBar(); return; }
   let h = "";
   if (tab === "hold") {
-    const hs = [...S.holdings].sort((a, b) => (a.vs_basis ?? 0) - (b.vs_basis ?? 0));
-    const sigd = hs.filter(hasSig).sort((a, b) => sigRank(a) - sigRank(b));
-    const others = hs.filter(v => !hasSig(v));
-    const urgent = others.filter(v => holdNear(v, true)).sort((a, b) => sigRank(a) - sigRank(b)), rest = others.filter(v => !holdNear(v, true));
-    h = (sigd.length ? `<div class="sec-title">① 익절·재매수·추가 매수 신호 ${sigd.length}</div>` + sigd.map(holdingCard).join("") : "")
-      + `<div class="sec-title">${sigd.length ? "②" : "①"} 지금 볼 종목 ${urgent.length} (신호 임박·매도 조건·가격 ±${S.settings.near_pct}% 근접)</div>`
-      + (urgent.map(holdingCard).join("") || `<div class="card sub">없음</div>`)
-      + `<div class="sec-title">${sigd.length ? "③" : "②"} 나머지 보유 ${rest.length}</div>` + rest.map(holdingCard).join("");
+    // 정렬: ① 오늘 거래(가장 최근 주문이 위) ② 매도 신호 ③ 매수 신호 ④ 나머지는 계좌 수익률 높은 순
+    const day = (S.updated || "").slice(0, 10), last = {};
+    (S.orders || []).filter(o => ["placed", "filled", "cancelled", "cancel_failed", "failed"].includes(o.status))
+      .forEach(o => { if ((o.t || "") > (last[o.code] || "")) last[o.code] = o.t || ""; });
+    (S.fills || []).filter(x => x.date === day).forEach(x => { if ((x.t || "") > (last[x.code] || "")) last[x.code] = x.t || ""; });
+    const byPnl = (a, b) => (b.acct_pnl ?? -1e9) - (a.acct_pnl ?? -1e9);
+    const sigOf = (v, sell) => sigList(v).some(x => x.state !== "near" && (x.type === "take") === sell);
+    const traded = S.holdings.filter(v => v.code in last).sort((a, b) => last[b.code].localeCompare(last[a.code]));
+    const left = S.holdings.filter(v => !(v.code in last));
+    const sells = left.filter(v => sigOf(v, true)).sort((a, b) => sigRank(a) - sigRank(b) || byPnl(a, b));
+    const buys = left.filter(v => !sigOf(v, true) && sigOf(v, false)).sort((a, b) => sigRank(a) - sigRank(b) || byPnl(a, b));
+    const rest = left.filter(v => !hasSig(v)).sort(byPnl);
+    const secs = [["오늘 거래 (최근 주문 순)", traded], ["매도 신호", sells], ["매수 신호 (재매수·추가 매수)", buys], ["나머지 보유 (계좌 수익률 높은 순)", rest]].filter(([, l]) => l.length);
+    h = secs.map(([t, l], i) => `<div class="sec-title">${"①②③④"[i]} ${t} ${l.length}</div>` + l.map(holdingCard).join("")).join("");
   } else if (tab === "sig") {
     const rows = [];
     S.holdings.forEach(v => sigList(v).forEach(x => rows.push({ v, x })));
