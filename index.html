@@ -476,7 +476,7 @@ function render() {
   } else if (tab === "log") {
     h = logView();
   }
-  m.innerHTML = h + (S.errors?.length ? `<div class="card err">PC 오류\n${esc(S.errors.join("\n"))}</div>` : "");
+  m.innerHTML = (S.notify_error ? `<div class="card err">🔕 ${esc(S.notify_error)}</div>` : "") + h + (S.errors?.length ? `<div class="card err">PC 오류\n${esc(S.errors.join("\n"))}</div>` : "");
   renderSaveBar();
 }
 
