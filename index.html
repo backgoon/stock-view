@@ -491,7 +491,7 @@ function render() {
   if (!S) { m.innerHTML = `<div class="empty">${esc(lastErr || "불러오는 중…")}</div>`; renderSaveBar(); return; }
   let h = "";
   if (tab === "hold") {
-    // 정렬: ① 오늘 거래(가장 최근 주문이 위) ② 매도 신호 ③ 매수 신호 ④ 일봉 참고(조건 충족·60일선 돌파·지지 근처) ⑤ 나머지는 계좌 수익률 높은 순
+    // 정렬: ① 오늘 거래(가장 최근 주문이 위) ② 매도 신호 ③ 일봉 참고(조건 충족·60일선 돌파·지지 근처) ④ 매수 신호 ⑤ 나머지는 계좌 수익률 높은 순
     const day = (S.updated || "").slice(0, 10), last = {};
     (S.orders || []).filter(o => ["placed", "filled", "cancelled", "cancel_failed", "failed", "expired"].includes(o.status))
       .forEach(o => { if ((o.t || "") > (last[o.code] || "")) last[o.code] = o.t || ""; });
@@ -504,7 +504,7 @@ function render() {
     const buys = left.filter(v => !sigOf(v, true) && sigOf(v, false)).sort((a, b) => sigRank(a) - sigRank(b) || byPnl(a, b));
     const refs = left.filter(v => !hasSig(v) && refRank(v.lv) < 9).sort((a, b) => refRank(a.lv) - refRank(b.lv) || byPnl(a, b));
     const rest = left.filter(v => !hasSig(v) && refRank(v.lv) === 9).sort(byPnl);
-    const secs = [["오늘 거래 (최근 주문 순)", traded], ["매도 신호", sells], ["매수 신호 (재매수·추가 매수)", buys], ["📎 일봉 참고 (조건 충족 → 60일선 돌파 → 지지 근처, 신호 아님)", refs], ["나머지 보유 (계좌 수익률 높은 순)", rest]].filter(([, l]) => l.length);
+    const secs = [["오늘 거래 (최근 주문 순)", traded], ["매도 신호", sells], ["📎 일봉 참고 (조건 충족 → 60일선 돌파 → 지지 근처, 신호 아님)", refs], ["매수 신호 (재매수·추가 매수)", buys], ["나머지 보유 (계좌 수익률 높은 순)", rest]].filter(([, l]) => l.length);
     h = secs.map(([t, l], i) => `<div class="sec-title">${"①②③④⑤"[i]} ${t} ${l.length}</div>` + l.map(holdingCard).join("")).join("");
   } else if (tab === "sig") {
     const rows = [];
@@ -525,10 +525,12 @@ function render() {
     const refs = [...(S.refs || []).filter(c => !shown.has(c.code)), ...waitRef].sort((a, b) => refRank(a.lv) - refRank(b.lv) || a.lv.d_days - b.lv.d_days);
     const refCodes = new Set(refs.map(c => c.code));
     const rest = S.candidates.filter(c => !c.signal && !refCodes.has(c.code));
-    h = (conf.length ? `<div class="sec-title">① ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${conf.length}종목 (MACD 깊은 순) · 체크 + 매수가 → 장중 지정가</div>` + conf.map(confirmedCard).join("") : "")
-      + `<div class="sec-title">${conf.length ? "②" : "①"} 매수 신호 ${sig.length}종목 (이번 주 골든크로스 미리보기 → 깊은 골든·간격 작음)</div>` + (sig.map(candCard).join("") || `<div class="card sub">없음</div>`)
-      + (refs.length ? `<div class="sec-title">${conf.length ? "③" : "②"} 📎 일봉 참고 ${refs.length}종목 (조건 충족 → 60일선 돌파 → 지지 근처, 신호 아님)</div>` + refs.map(c => c.cross_price ? candCard(c) : refCard(c)).join("") : "")
-      + `<div class="sec-title">${"②③④"[(conf.length ? 1 : 0) + (refs.length ? 1 : 0)]} 대기 (골든크로스 가격에 가까운 순) · 전체 대상 ${S.universe}종목</div>` + rest.slice(0, 30).map(candCard).join("")
+    let no = 0;                                   // 순서: 일봉 참고 → 주봉 확정 → 매수 신호 → 대기
+    const num = () => "①②③④"[no++];
+    h = (refs.length ? `<div class="sec-title">${num()} 📎 일봉 참고 ${refs.length}종목 (조건 충족 → 60일선 돌파 → 지지 근처, 신호 아님)</div>` + refs.map(c => c.cross_price ? candCard(c) : refCard(c)).join("") : "")
+      + (conf.length ? `<div class="sec-title">${num()} ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${conf.length}종목 (MACD 깊은 순) · 체크 + 매수가 → 장중 지정가</div>` + conf.map(confirmedCard).join("") : "")
+      + `<div class="sec-title">${num()} 매수 신호 ${sig.length}종목 (이번 주 골든크로스 미리보기 → 깊은 골든·간격 작음)</div>` + (sig.map(candCard).join("") || `<div class="card sub">없음</div>`)
+      + `<div class="sec-title">${num()} 대기 (골든크로스 가격에 가까운 순) · 전체 대상 ${S.universe}종목</div>` + rest.slice(0, 30).map(candCard).join("")
       + `<div class="card sub">매수 조건: 주봉 MACD 가 주가의 -3% 이하인 깊은 곳에서 시그널선을 위로 뚫을 때 (금요일 종가로 확정). 이미 뚫었어도 시그널과 차이가 MACD 깊이의 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내면 매수 신호.</div>`;
   } else if (tab === "kodex") {
     h = kodexView();
