@@ -169,16 +169,28 @@ function item(code) {
 // 매수 근거 (STRATEGY.md 8-2): 체크할 때 고르고, 체결되면 봇이 근거별 물량·손절 참고가를 기록
 const BUY_TYPES = { weekly: "주봉 신호", breakout: "돌파형", pullback: "눌림형" };
 const autoType = (lv, p) => { const f = lvFlags(lv, p); return lv && (lv.brk60 || f.brkHi) ? "breakout" : lv?.near_sup ? "pullback" : "weekly"; };
-function typePick(code, lv, p) {
-  const cur = setting(`items.${code}.buy_type`), auto = autoType(lv, p), on = cur || auto;
+const AUTO = {};                               // 화면에 그린 카드별 자동 근거 (체크하는 순간 저장)
+function typePick(code, lv, p, sig) {
+  const auto = AUTO[code] = sig ? "weekly" : autoType(lv, p);
+  const cur = setting(`items.${code}.buy_type`), on = cur || auto;
   return `<div class="ctlrow"><span class="lbl">매수 근거</span><span class="seg">${Object.entries(BUY_TYPES).map(([k, n]) =>
-    `<button class="${on === k ? "on" : ""}" onclick="change('items.${code}.buy_type', '${k}', 0)">${n}${!cur && k === auto ? " (자동)" : ""}</button>`).join("")}</span></div>
-    <div class="sub">체결되면 근거별로 기록. 손절 참고가: 주봉 신호 = 평단 -20%, 돌파형 = 돌파한 선 -3%, 눌림형 = 지지선 -3% (알림만, 그 수량만)</div>`;
+    `<button class="${on === k ? "on" : ""}" onclick="change('items.${code}.buy_type', '${k}', 0)">${n}${k === auto ? " (자동)" : ""}</button>`).join("")}</span></div>
+    <div class="sub">카드 조건으로 자동 지정 (주봉 매수 신호 → 돌파 → 지지 근처), 틀리면 눌러서 바꾸세요. 손절 참고가: 주봉 신호 = 평단 -20%, 돌파형 = 돌파한 선 -3%, 눌림형 = 지지선 -3% (알림만, 그 수량만)</div>`;
 }
-function lotLines(v) {                         // 근거별 물량과 손절 참고가 (체결 뒤 근거 바꾸기)
+function lotSum(v) {                           // 카드 본문: 근거별 물량 한 줄 (손절 참고가는 가장 가까운 것)
   const ls = v.lots || [], p = v.price;
   if (!ls.length) return "";
-  return `<div class="lots">` + ls.map(l => {
+  const by = {};
+  ls.forEach(l => { const t = setting(`items.${v.code}.lot_type.${l.key}`) || l.type; by[t] = (by[t] || 0) + l.qty; });
+  const st = ls.filter(l => l.stop).sort((a, b) => b.stop - a.stop)[0];
+  const d = st ? (p / st.stop - 1) * 100 : null, c = d == null ? "" : d <= 0 ? "srbad" : d <= 2 ? "srwarn" : "";
+  return `<div class="srline sub">🧾 매수 근거: ${Object.entries(by).map(([t, q]) => `${esc(BUY_TYPES[t] || t)} ${q}주`).join(" · ")}
+    ${st ? `<span class="${c}">· 손절 참고 ${won(st.stop)} (${pct(-d)})${d <= 0 ? " 도달" : ""}</span>` : ""}</div>`;
+}
+function lotLines(v) {                         // 접기 안: 근거별 물량과 손절 참고가 (체결 뒤 근거 바꾸기)
+  const ls = v.lots || [], p = v.price;
+  if (!ls.length) return "";
+  return `<div class="lots"><div class="sub">매수 근거별 물량 (최근 매수분, 틀리면 바꾸세요)</div>` + ls.map(l => {
     const cur = setting(`items.${v.code}.lot_type.${l.key}`) || l.type;
     const d = l.stop ? (p / l.stop - 1) * 100 : null, c = d == null ? "" : d <= 0 ? "srbad" : d <= 2 ? "srwarn" : "";
     return `<div class="lot"><div>🧾 ${esc(l.date.slice(5))} ${l.qty}주 @ ${won(l.price)} · <b>${esc(BUY_TYPES[cur] || cur)}</b>${l.line ? ` (${esc(l.line_label)} ${won(l.line)})` : ""}
@@ -189,6 +201,9 @@ function lotLines(v) {                         // 근거별 물량과 손절 참
 const lotHit = v => (v.lots || []).some(l => l.stop && v.price <= l.stop);
 function change(path, val, delay = 2500) {
   pending[path] = val;
+  const ck = path.match(/^items\.(\w+)\.(buy_check|rebuy_check)$/);
+  if (ck && val && !setting(`items.${ck[1]}.buy_type`) && AUTO[ck[1]]) pending[`items.${ck[1]}.buy_type`] = AUTO[ck[1]];
+  if (ck && !val) pending[`items.${ck[1]}.buy_type`] = null;
   const m = path.match(/^items\.(\w+)\./);
   if (m && S) { redrawCards(m[1]); renderSaveBar(); } else render();
   clearTimeout(saveTimer);
@@ -371,7 +386,7 @@ function holdingCard(v) {
     <div class="row sub"><span>계좌 평단 ${won(v.acct_avg)}</span><span>계좌 수익률 <span class="${cls(v.acct_pnl)}">${pct(v.acct_pnl)}</span></span></div>
     ${v.acct_value ? `<div class="row sub"><span></span><span>평가 금액 <b>${won(v.acct_value)}원</b></span></div>` : ""}
     ${srLine(v.lv, p)}
-    ${lotLines(v)}
+    ${lotSum(v)}
     <div class="badges">${holdNear(v) ? `<span class="b warn">⚠️ ${holdNear(v)}</span>` : ""}${phase}${v.in_universe ? "" : `<span class="b warn">대상 밖</span>`}
       ${v.weekly_up ? `<span class="b red">주봉 MACD ↑ 골든</span>` : `<span class="b blue">주봉 MACD ↓ 데드</span>`}
       <span class="b">MACD ${pct(v.m_pct)}</span><span class="b">간격 ${pct(v.gap_pct)}</span></div>
@@ -382,6 +397,7 @@ function holdingCard(v) {
     ${orderLine(v.code, it.take_check || it.stop_check || it.rebuy_check)}
     <details class="fold" ${openFold.has(fk) ? "open" : ""} ontoggle="toggleFold('${fk}', this.open)">
     <summary><span>체크·가격 설정 <span class="sub">${chkSum}</span></span><span class="arrow"></span></summary>
+    ${lotLines(v)}
     <div class="levels">
       ${lvRow("손절 -20% (전량, 15:20 종가)", lv.stop, p, v.code)}
       ${lv.part ? lvRow(`익절 ${ratioName} (금 종가 이하)`, lv.part, p, v.code) : ""}
@@ -406,7 +422,7 @@ function holdingCard(v) {
       <div class="sub">현재가보다 아래. ${stopTime} <b>【전량 매도】</b>. 비워 두면 전략 손절가(${won(toTick(lv.stop))})만 적용.</div>${warnStop}
       <div class="ctlrow" style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">${check(`items.${v.code}.rebuy_check`, it.rebuy_check, "재매수·추가 매수 체크", "buy")}
         <span class="sub">${checkText(it.rebuy_check, `${won(bp)}원에 ${buyQty}주 지정가 매수 (${bp >= p ? "현재가 이상이라 바로 체결" : "이 가격까지 내려오면 체결"})`)}</span></div>
-      ${typePick(v.code, v.lv, p)}
+      ${typePick(v.code, v.lv, p, sigList(v).some(x => x.state !== "near" && x.type !== "take"))}
       <div class="ctlrow"><span class="lbl">매수 수량</span><span class="seg">
         ${v.part ? `<button class="${mode === "sold" ? "on" : ""}" onclick="change('items.${v.code}.rebuy_mode', 'sold')">판 금액만큼 ${rebuyQty(bp)}주</button>` : ""}
         <button class="${mode === "add" ? "on" : ""}" onclick="change('items.${v.code}.rebuy_mode', 'add')">추가 매수 ${won(addAmt)}원어치</button></span></div>
@@ -437,7 +453,8 @@ function confirmedCard(b) {
     <summary><span>매수 체크·매수가 <span class="sub">${it.buy_check ? "매수✓ " + won(it.buy_price || b.close) + "원" : "체크 없음"}</span></span><span class="arrow"></span></summary>
     <div class="ctl" style="border-top:0;margin-top:0"><div class="ctlrow">${check(`items.${b.code}.buy_check`, it.buy_check, "매수 체크", "buy")}
       <span class="sub">${checkText(it.buy_check, `${won(it.buy_price || b.close)}원 지정가 매수 (장중)`)}</span></div>
-      <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${b.code}.buy_price`, it.buy_price, b.close, { cur: (S.candidates.find(c => c.code === b.code) || {}).price })}</div></div></details></div>`;
+      <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${b.code}.buy_price`, it.buy_price, b.close, { cur: (S.candidates.find(c => c.code === b.code) || {}).price })}</div>
+      ${typePick(b.code, null, b.close, true)}</div></details></div>`;
 }
 // 정렬·배지용 판정 (STRATEGY.md 8-1, 백테스트 안 한 참고 규칙). 화면의 지금 가격으로 다시 계산
 function lvFlags(lv, p) {
@@ -503,7 +520,7 @@ function buyFold(c, it, pre) {                 // 매수 체크·매수가 (매�
       <div class="ctlrow">${check(`items.${c.code}.buy_check`, it.buy_check, "매수 체크", "buy")}
         <span class="sub">${checkText(it.buy_check, `${won(it.buy_price || c.buy_default)}원 지정가로 ${won(S?.settings?.amount_per_stock)}원어치 매수 (장중)`)}</span></div>
       <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${c.code}.buy_price`, it.buy_price, c.buy_default || c.price, { cur: c.price })}</div>
-      ${typePick(c.code, c.lv, c.price)}
+      ${typePick(c.code, c.lv, c.price, !!(c.signal || c.kind === "hold" || c.confirmed))}
       <div class="sub">기본 매수가는 전일 종가. 신호를 보고 직접 판단해 체크하세요 (주봉 신호는 금요일 종가로 확정).</div>
     </div></details></div>`;
 }
