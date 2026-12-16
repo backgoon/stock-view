@@ -597,12 +597,15 @@ function render() {
     const confCodes = new Set(conf.map(b => b.code));
     const lvOf = code => (S.candidates.find(c => c.code === code) || {}).lv;
     const brk = x => !!(x.lv || lvOf(x.code))?.brk60;          // 주봉 신호 + 60일선 돌파 3일 이내 → 맨 위 (사용자 요청)
-    const nearSup = x => !!(x.lv || lvOf(x.code))?.near_sup;   // 그중 지지선 근처(2% 이내)가 제일 위 (사용자 요청)
-    const top = [...conf.filter(brk), ...S.candidates.filter(c => c.signal && !confCodes.has(c.code) && brk(c))]
-      .map((x, i) => [x, i]).sort((a, b) => nearSup(b[0]) - nearSup(a[0]) || a[1] - b[1]).map(([x]) => x);
+    const nearSup = x => !!(x.lv || lvOf(x.code))?.near_sup;   // 그중 지지선 근처(2% 이내) → 고점 근처(2% 이내) 순으로 위 (사용자 요청)
+    const nearHi = x => !!lvFlags(x.lv || lvOf(x.code), x.price || x.close).nearHi;
+    const nowSig = x => x.kind === "hold" ? 0 : 1;               // 지금 매수 신호(골든 유지·차이 작음) → 금요일 종가 미리보기
+    const keep = (arr, key) => arr.map((x, i) => [x, i]).sort((a, b) => key(a[0]) - key(b[0]) || a[1] - b[1]).map(([x]) => x);
+    const top = keep([...conf.filter(brk), ...S.candidates.filter(c => c.signal && !confCodes.has(c.code) && brk(c))],
+      x => (nearSup(x) ? 0 : nearHi(x) ? 10 : 20) + nowSig(x));
     const topCodes = new Set(top.map(x => x.code));
     const confRest = conf.filter(b => !topCodes.has(b.code));
-    const sig = S.candidates.filter(c => c.signal && !confCodes.has(c.code) && !topCodes.has(c.code));
+    const sig = keep(S.candidates.filter(c => c.signal && !confCodes.has(c.code) && !topCodes.has(c.code)), nowSig);
     const shown = new Set([...confCodes, ...sig.map(c => c.code)]);
     const waitRef = S.candidates.filter(c => !c.signal && refRank(c.lv, c.price) < 9 && !(S.refs || []).some(r => r.code === c.code));   // 대기 후보 중 돌파·지지 근처
     const refs = [...(S.refs || []).filter(c => !shown.has(c.code)), ...waitRef].sort((a, b) => refRank(a.lv, a.price) - refRank(b.lv, b.price) || a.lv.d_days - b.lv.d_days);
@@ -610,9 +613,9 @@ function render() {
     const rest = S.candidates.filter(c => !c.signal && !refCodes.has(c.code));
     let no = 0;                                   // 순서: 주봉 신호 + 60일선 돌파 → 주봉 확정 → 매수 신호 → 일봉 참고 → 대기
     const num = () => "①②③④⑤"[no++];
-    h = (top.length ? `<div class="sec-title">${num()} 🚀 주봉 신호 + 60일선 돌파 (3일 이내) ${top.length}종목 (지지선 근처 ${top.filter(nearSup).length}종목 먼저)</div><div class="card sub">⚠️ 백테스트: 돌파 신호를 먼저 사면 연 +6.7%, 돌파만 사면 +4.9%로 신호 전체를 골고루 살 때(+9.6%)보다 낮았습니다. 보기 편하게 모은 것이고, 아래 신호도 같은 신호입니다.</div>` + top.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
+    h = (top.length ? `<div class="sec-title">${num()} 🚀 주봉 신호 + 60일선 돌파 (3일 이내) ${top.length}종목 (지지 근처 ${top.filter(nearSup).length} → 고점 근처 ${top.filter(x => !nearSup(x) && nearHi(x)).length} 먼저)</div><div class="card sub">⚠️ 백테스트: 돌파 신호를 먼저 사면 연 +6.7%, 돌파만 사면 +4.9%로 신호 전체를 골고루 살 때(+9.6%)보다 낮았습니다. 보기 편하게 모은 것이고, 아래 신호도 같은 신호입니다.</div>` + top.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
       + (confRest.length ? `<div class="sec-title">${num()} ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${confRest.length}종목 (MACD 깊은 순) · 체크 + 매수가 → 장중 지정가</div>` + confRest.map(confirmedCard).join("") : "")
-      + `<div class="sec-title">${num()} 매수 신호 ${sig.length}종목 (이번 주 골든크로스 미리보기 → 깊은 골든·간격 작음)</div>` + (sig.map(candCard).join("") || `<div class="card sub">없음</div>`)
+      + `<div class="sec-title">${num()} 매수 신호 ${sig.length}종목 (지금 매수 신호 → 금요일 종가 미리보기)</div>` + (sig.map(candCard).join("") || `<div class="card sub">없음</div>`)
       + (refs.length ? `<div class="sec-title">${num()} 📎 일봉 참고 ${refs.length}종목 (돌파+거래량 → 조건 충족 → 돌파 → 지지 근처, 신호 아님)</div>` + refs.map(c => c.cross_price ? candCard(c) : refCard(c)).join("") : "")
       + `<div class="sec-title">${num()} 대기 (골든크로스 가격에 가까운 순) · 전체 대상 ${S.universe}종목</div>` + rest.slice(0, 30).map(candCard).join("")
       + `<div class="card sub">매수 조건: 주봉 MACD 가 주가의 -3% 이하인 깊은 곳에서 시그널선을 위로 뚫을 때 (금요일 종가로 확정). 이미 뚫었어도 시그널과 차이가 MACD 깊이의 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내면 매수 신호.</div>`;
