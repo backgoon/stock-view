@@ -474,7 +474,7 @@ function render() {
     const rk = { confirmed: 0, preview: 1, zone: 1, near: 2 };
     rows.sort((a, b) => rk[a.x.state] - rk[b.x.state] || a.x.dist - b.x.dist);
     const seen = new Set();
-    h = `<div class="card sub">익절 신호: 기준가 +5% 이상에서 주봉 MACD 데드크로스 간격이 ${S.settings.sell_gap_pct ?? 3}% 이상 벌어짐 (금요일 종가).<br>재매수 신호: 익절한 종목이 판 가격보다 낮고 주봉 MACD 가 다시 골든크로스하거나 가까워짐.<br>추가 매수 신호: 주봉 MACD 가 -3% 이하 깊은 곳에서 골든크로스했거나, 이미 골든인데 시그널과 차이가 MACD 깊이의 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내. 살지는 직접 판단 (재매수·추가 매수 체크).<br>확정 → 금요일 미리보기 → 임박(남은 % 작은 순) 순서입니다.</div>`
+    h = `<div class="card sub">익절 신호: 기준가 +5% 이상에서 주봉 MACD 데드크로스 간격이 ${S.settings.sell_gap_pct ?? 3}% 이상 벌어짐 (금요일 종가).<br>재매수 신호: 익절한 종목이 판 가격보다 낮고 주봉 MACD 가 다시 골든크로스하거나 가까워짐.<br>추가 매수 신호: 보유 종목의 주봉 MACD 가 (높이와 상관없이) 골든크로스했거나, 이미 골든인데 시그널과 차이가 MACD 깊이의 ${S.settings.buy_gap_ratio_pct ?? 20}% 또는 주가의 ${S.settings.hold_buy_gap_pct ?? 1}% 이내. 살지는 직접 판단 (재매수·추가 매수 체크).<br>확정 → 금요일 미리보기 → 임박(남은 % 작은 순) 순서입니다.</div>`
       + (rows.filter(r => !seen.has(r.v.code) && seen.add(r.v.code)).map(r =>
         `<div class="sighead">${r.x.type === "take" ? "🟦" : "🟥"} ${SIGNAME[r.x.type]} · ${SIGSTATE[r.x.state]}${r.x.state === "near" ? ` · ${r.x.dist.toFixed(1)}% 남음` : ""}</div>` + holdingCard(r.v)).join("")
         || `<div class="card sub">지금은 익절·재매수·추가 매수 신호나 임박한 종목이 없습니다.</div>`);
@@ -571,6 +571,9 @@ function settingsView() {
       <label>골든 유지 중 매수 신호 기준 (MACD 와 시그널 차이가 MACD 깊이의 몇 % 이내)</label>
       <input inputmode="decimal" value="${s('buy_gap_ratio_pct') ?? 20}" onchange="change('buy_gap_ratio_pct', Number(this.value))">
       <div class="sub">예: MACD -31%, 시그널 -36% → 차이 5 ÷ 31 = 16% → 20% 기준이면 신호. 크게 하면 신호가 많아집니다.</div>
+      <label>보유 종목 추가 매수 신호: 골든 유지 중 차이 기준 (주가 대비 %)</label>
+      <input inputmode="decimal" value="${s('hold_buy_gap_pct') ?? 1}" onchange="change('hold_buy_gap_pct', Number(this.value))">
+      <div class="sub">보유 종목은 MACD 가 0 위여도 신호를 줍니다. 이번 주 골든크로스이거나, 골든 상태에서 MACD 와 시그널 차이가 위 깊이 기준 또는 주가의 이 % 이내면 신호. 매수 후보(새 종목)는 지금처럼 -3% 이하 깊은 곳만.</div>
       <label>손절 매도 시점</label>
       <select onchange="change('stop_mode', this.value)">
         <option value="close" ${s('stop_mode') !== "intraday" ? "selected" : ""}>15:20 종가 단일가 (권장)</option>
