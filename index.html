@@ -73,6 +73,7 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .list .it{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .logcard{padding:4px 14px 10px}.logcard details.fold{margin-top:0;border-top:0}
 .logcard .scroll{max-height:55vh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:6px}
+.srline{font-size:12.5px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:2px 6px}.srline small{color:#6b7280}.srline .dot{color:#9ca3af}.srwarn{color:var(--warn);font-weight:700}.srbad{color:#dc2626;font-weight:700}
 .ordline{font-size:13px;font-weight:700;margin:6px 0 0;padding:6px 8px;border-radius:8px;background:#eff6ff;color:#1d4ed8}
 .ordline.wait{background:#fffbeb;color:#b45309}.ordline.ok{background:#f0fdf4;color:#15803d}.ordline.bad{background:#fef2f2;color:#b91c1c}
 .daytag{font-size:12px;color:var(--sub);font-weight:700;padding:8px 0 2px}
@@ -348,6 +349,7 @@ function holdingCard(v) {
       <span>기준가 대비 <b class="${cls(v.vs_basis)}">${pct(v.vs_basis)}</b> · <b class="${cls(v.pnl)}">${won(v.pnl)}원</b></span></div>
     <div class="row sub"><span>계좌 평단 ${won(v.acct_avg)}</span><span>계좌 수익률 <span class="${cls(v.acct_pnl)}">${pct(v.acct_pnl)}</span></span></div>
     ${v.acct_value ? `<div class="row sub"><span></span><span>평가 금액 <b>${won(v.acct_value)}원</b></span></div>` : ""}
+    ${srLine(v.lv, p)}
     <div class="badges">${holdNear(v) ? `<span class="b warn">⚠️ ${holdNear(v)}</span>` : ""}${phase}${v.in_universe ? "" : `<span class="b warn">대상 밖</span>`}
       ${v.weekly_up ? `<span class="b red">주봉 MACD ↑ 골든</span>` : `<span class="b blue">주봉 MACD ↓ 데드</span>`}
       <span class="b">MACD ${pct(v.m_pct)}</span><span class="b">간격 ${pct(v.gap_pct)}</span></div>
@@ -414,11 +416,21 @@ function confirmedCard(b) {
       <span class="sub">${checkText(it.buy_check, `${won(it.buy_price || b.close)}원 지정가 매수 (장중)`)}</span></div>
       <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${b.code}.buy_price`, it.buy_price, b.close, { cur: (S.candidates.find(c => c.code === b.code) || {}).price })}</div></div></details></div>`;
 }
+function srLine(lv, p) {                         // 지지·저항 + 일봉 참고 (매매 신호 아님, 보는 용도)
+  if (!lv || !p) return "";
+  const d = x => (x / p - 1) * 100, sup = lv.sup, res = lv.res || [];
+  const sd = sup ? d(sup.price) : null, warn = sd != null && sd > -2;
+  const supTxt = sup ? `<span class="${warn ? "srwarn" : ""}">지지 <b>${won(sup.price)}</b> <small>${pct(sd)} ${esc(sup.label)}</small></span>` : `<span class="srbad">지지 없음 (20일 저점 아래)</span>`;
+  const resTxt = res.length ? `<span>저항 <b>${won(res[0].price)}</b> <small>${pct(d(res[0].price))} ${esc(res[0].label)}</small>${res[1] ? ` → ${won(res[1].price)} <small>${esc(res[1].label)}</small>` : ""}</span>` : `<span>저항 없음 (20일 고점 위)</span>`;
+  return `<div class="srline">${supTxt}${resTxt}</div>
+    <div class="srline sub">일봉 참고: <b class="${lv.d_golden ? "up" : "down"}">${lv.d_golden ? "골든" : "데드"} ${lv.d_days}일째</b> · 힘 ${lv.d_stronger ? "강해짐" : "약해짐"}</div>`;
+}
 function candCard(c) {
   const it = item(c.code);
   return `<div class="card" data-k="c:${c.code}">
     <div class="row"><div><span class="name">${esc(c.name)}</span><span class="code">${c.code}</span>${meta(c.sector, c.cap)}${chartLink(c.code)}</div>
       <div><div class="price ${cls(c.rate)}">${won(c.price)}</div>${c.rate != null ? `<div class="sub" style="text-align:right">전일 대비 <b class="${cls(c.rate)}">${pct(c.rate, 2)}</b></div>` : ""}</div></div>
+    ${srLine(c.lv, c.price)}
     ${c.kind === "hold" ? `<div class="signal buy">🟥 깊은 곳에서 골든 ${c.weeks}주째 · 시그널과 차이 ${Math.round(c.ratio)}% (기준 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내) → 지금 매수 신호</div>`
       : c.signal ? `<div class="signal buy">🟥 ${friText()} 지금 가격이면 주봉 매수 신호</div>` : ""}
     <div class="levels">
