@@ -73,6 +73,8 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .list .it{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .logcard{padding:4px 14px 10px}.logcard details.fold{margin-top:0;border-top:0}
 .logcard .scroll{max-height:55vh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:6px}
+.ordline{font-size:13px;font-weight:700;margin:6px 0 0;padding:6px 8px;border-radius:8px;background:#eff6ff;color:#1d4ed8}
+.ordline.wait{background:#fffbeb;color:#b45309}.ordline.ok{background:#f0fdf4;color:#15803d}.ordline.bad{background:#fef2f2;color:#b91c1c}
 .daytag{font-size:12px;color:var(--sub);font-weight:700;padding:8px 0 2px}
 .savebar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);background:#111827;color:#fff;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:6}
 .savebar button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700}
@@ -353,6 +355,7 @@ function holdingCard(v) {
     <div class="sumline"><span>익절가 ${it.sell_price ? `<b>${won(it.sell_price)}</b> <small class="${cls(dist(it.sell_price, p))}">${pct(dist(it.sell_price, p))}</small> ${ratioText} (설정)`
         : `<b>${won(toTick(v.basis * 1.05))}</b> <small class="${cls(dist(toTick(v.basis * 1.05), p))}">${pct(dist(toTick(v.basis * 1.05), p))}</small> (전략 +5% 이상 + 주봉 MACD)`}</span>
       <span>손절가 <b>${won(it.stop_price || toTick(lv.stop))}</b> <small class="${cls(dist(it.stop_price || toTick(lv.stop), p))}">${pct(dist(it.stop_price || toTick(lv.stop), p))}</small> ${it.stop_price ? "(설정)" : "(전략 -20%)"}</span></div>
+    ${orderLine(v.code, it.take_check || it.stop_check || it.rebuy_check)}
     <details class="fold" ${openFold.has(fk) ? "open" : ""} ontoggle="toggleFold('${fk}', this.open)">
     <summary><span>체크·가격 설정 <span class="sub">${chkSum}</span></span><span class="arrow"></span></summary>
     <div class="levels">
@@ -426,6 +429,7 @@ function candCard(c) {
         : c.signal ? `현재가가 골든크로스 가격보다 <b class="up">${Math.abs(c.dist).toFixed(1)}% 높음</b> → 이대로 금요일에 마감하면 신호`
         : `금요일 종가가 <b class="up">${c.dist.toFixed(1)}% 더 올라야</b> 골든크로스`}</div>
     <div class="badges"><span class="b">주봉 MACD ${pct(c.m_pct)}</span><span class="b">지난주 ${pct(c.m_prev_pct)}</span><span class="b">간격 ${pct(c.gap_pct)}</span></div>
+    ${orderLine(c.code, it.buy_check)}
     <details class="fold" ${openFold.has("c:" + c.code) ? "open" : ""} ontoggle="toggleFold('c:${c.code}', this.open)">
     <summary><span>매수 체크·매수가 <span class="sub">${it.buy_check ? "매수✓ " + won(it.buy_price || c.buy_default) + "원" : "체크 없음"}</span></span><span class="arrow"></span></summary>
     <div class="ctl" style="border-top:0;margin-top:0">
@@ -492,7 +496,9 @@ function render() {
   } else if (tab === "log") {
     h = logView();
   }
+  const anc = viewAnchor();
   m.innerHTML = (S.notify_error ? `<div class="card err">🔕 ${esc(S.notify_error)}</div>` : "") + h + (S.errors?.length ? `<div class="card err">PC 오류\n${esc(S.errors.join("\n"))}</div>` : "");
+  keepAnchor(anc);
   renderSaveBar();
 }
 
@@ -643,6 +649,32 @@ function goalLine(total) {
   return `<div class="goal"><div class="gtxt"><span>🎯 ${g.mult}배 목표 ${man(g.target)} · 현재 ${man(g.adj)} <span class="${cls(g.ret)}">(${pct(g.ret)})</span></span>
     <span>진행 <b style="color:#fff">${g.prog.toFixed(1)}%</b>${g.yrs ? ` · 이 속도면 ${g.yrs < 1 ? Math.ceil(g.yrs * 12) + "개월" : g.yrs.toFixed(1) + "년"}` : ""}</span></div>
     <div class="bar"><i style="width:${w}%"></i></div></div>`;
+}
+function viewAnchor() {                         // 보고 있는 카드(펼친 카드 우선, 없으면 화면 가운데 카드) → 다시 그린 뒤 같은 자리에 둠
+  const top = document.querySelector("header").getBoundingClientRect().bottom, mid = (top + innerHeight) / 2;
+  const seen = [...document.querySelectorAll("#main [data-k]")].filter(el => { const r = el.getBoundingClientRect(); return r.bottom > top && r.top < innerHeight; });
+  const near = els => els.sort((a, b) => Math.abs((a.getBoundingClientRect().top + a.getBoundingClientRect().bottom) / 2 - mid)
+                                      - Math.abs((b.getBoundingClientRect().top + b.getBoundingClientRect().bottom) / 2 - mid))[0];
+  const el = near(seen.filter(e => e.querySelector("details[open]"))) || seen.find(e => { const r = e.getBoundingClientRect(); return r.top <= mid && r.bottom >= mid; }) || near(seen);
+  return el ? { k: el.dataset.k, y: el.getBoundingClientRect().top } : null;
+}
+function keepAnchor(a) {
+  if (!a) return;
+  const el = [...document.querySelectorAll("#main [data-k]")].find(e => e.dataset.k === a.k);
+  if (el) window.scrollBy(0, el.getBoundingClientRect().top - a.y);
+}
+function orderLine(code, checked) {              // 카드에 주문 진행: 봇 확인 중 → 주문 중 → 체결
+  const os = (S?.orders || []).filter(o => o.code === code).sort((a, b) => (b.t || "").localeCompare(a.t || ""));
+  const waiting = checked && remote && S && (remote.data.version || 0) > (S.settings_version || 0);
+  if (waiting) return `<div class="ordline wait">⏳ 저장됨 · 봇이 확인하는 중 (보통 10~20초)</div>`;
+  const o = os[0];
+  if (!o) return "";
+  const at = (o.t || "").slice(0, 5), px = o.price ? won(o.price) + "원" : "시장가";
+  if (o.status === "placed") return `<div class="ordline">📨 주문 중 · ${esc(o.kind)} ${o.qty}주 @ ${px} (${at})${o.filled ? ` · ${o.filled}주 체결` : ""}</div>`;
+  if (o.status === "filled") return `<div class="ordline ok">✅ 체결 · ${o.filled || o.qty}주 @ ${won(o.avg_fill || o.price)}원 (${at} 주문)</div>`;
+  if (o.status === "simulated") return checked ? `<div class="ordline">☑️ 연습 주문 · ${o.qty}주 @ ${px} (실주문 꺼짐/멈춤)</div>` : "";
+  if (o.status === "failed" || o.status === "blocked") return `<div class="ordline bad">⚠️ 주문 ${o.status === "failed" ? "실패" : "막음"} · ${esc(o.why || "")}</div>`;
+  return "";
 }
 function goTab(k) {
   if (k === tab) return;
