@@ -185,6 +185,7 @@ async function save() {
           message: "폰 설정 변경", branch: "control", sha: cur.sha, content: b64enc(JSON.stringify(d, null, 1)) }) });
         const j = await r.json();
         remote = { sha: j.content.sha, data: d };
+        fastUntil = Date.now() + 180000;            // 저장 뒤 3분은 5초마다 봇 상태 확인
         lastErr = ""; break;
       } catch (e) { if (e.status !== 409 || attempt === 2) throw e; }
     }
@@ -602,7 +603,9 @@ function renderSaveBar() {
 
 render();
 if (cfg().token) refresh();
-setInterval(() => { if (cfg().token && !saving && document.visibilityState === "visible") refresh(); }, 30000);
+let fastUntil = 0;
+setInterval(() => { if (cfg().token && !saving && document.visibilityState === "visible" && Date.now() >= fastUntil) refresh(); }, 30000);
+setInterval(() => { if (cfg().token && !saving && document.visibilityState === "visible" && Date.now() < fastUntil) refresh(); }, 5000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && Object.keys(pending).length) { clearTimeout(saveTimer); save(); }
   if (document.visibilityState === "visible" && cfg().token) refresh();
