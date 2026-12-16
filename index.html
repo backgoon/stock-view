@@ -83,7 +83,9 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .err{color:#dc2626;font-size:13px;margin-top:8px;white-space:pre-wrap}
 .sec-title{font-weight:700;margin:14px 4px 6px;color:var(--sub);font-size:13px}
 .acct{display:flex;gap:14px;font-size:12px;color:#cbd5e1;margin-top:4px;flex-wrap:wrap}
-.acct{row-gap:3px}.acct .up{color:#fca5a5}.acct .down{color:#93c5fd}.acct .idxrow{flex-basis:100%;display:flex;gap:12px}.acct .idx{white-space:nowrap}.acct .idx b{color:#fff;font-weight:700}
+.acct{row-gap:3px}.acct .up{color:#fca5a5}.acct .down{color:#93c5fd}.acct .idxrow{flex-basis:100%;display:flex;gap:12px}.acct .idx{white-space:nowrap}
+.goal{flex-basis:100%;margin-top:3px}.goal .gtxt{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:8px}.goal .gtxt>span{white-space:nowrap}
+.goal .bar{height:5px;background:#334155;border-radius:3px;margin-top:3px;overflow:hidden}.goal .bar i{display:block;height:100%;background:#f59e0b}.acct .idx b{color:#fff;font-weight:700}
 </style>
 </head>
 <body>
@@ -445,7 +447,7 @@ function render() {
       : S.pc_live && S.live_pause ? `<span class="pill live-off">실주문 멈춤</span>` : `<span class="pill live-off">실주문 OFF</span>`;
     const a = S.account || {};
     document.getElementById("acct").innerHTML = `<span>평가 ${won(a.total)}원</span><span>주문가능 ${won(a.cash)}원</span><span>종목당 ${won(S.settings.amount_per_stock)}원</span>`
-      + `<span class="idxrow">` + (S.index || []).map(x => `<span class="idx">${esc(x.name)} <b>${x.value.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> <span class="${cls(x.rate)}">${x.change > 0 ? "▲" : x.change < 0 ? "▼" : ""}${Math.abs(x.change).toFixed(2)} (${pct(x.rate, 2)})</span></span>`).join("") + `</span>`;
+      + `<span class="idxrow">` + (S.index || []).map(x => `<span class="idx">${esc(x.name)} <b>${x.value.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> <span class="${cls(x.rate)}">${x.change > 0 ? "▲" : x.change < 0 ? "▼" : ""}${Math.abs(x.change).toFixed(2)} (${pct(x.rate, 2)})</span></span>`).join("") + `</span>` + goalLine(a.total);
   }
   const m = document.getElementById("main");
   if (!cfg().token || tab === "set") { m.innerHTML = settingsView(); renderSaveBar(); return; }
@@ -572,6 +574,14 @@ function settingsView() {
       <div class="sub">종목 카드에서 익절 수량을 따로 고르면 그 종목은 그 값을 씁니다. 백테스트는 1/2 기준.</div>
       <label>근접 범위 (%)</label>
       <input inputmode="decimal" value="${s('near_pct') ?? 3}" onchange="change('near_pct', Number(this.value))">
+      <label>목표 (평가금 ${setting("goal.mult") || 2}배)</label>
+      ${(() => { const g = goalInfo(S?.account?.total); return g ? `<div class="sub">시작 ${won(g.start)}원 (${esc(g.start_date || "-")}) → 목표 ${won(g.target)}원 · 지금(입출금 뺀 값) ${won(g.adj)}원 · <b>${g.prog.toFixed(1)}%</b>
+        ${g.cagr != null ? ` · 연 환산 ${pct(g.cagr)}` : " · 연 환산은 30일 지난 뒤부터"}</div>` : ""; })()}
+      <div class="ctlrow"><span class="lbl">시작 평가금</span><div class="stepper"><input inputmode="numeric" value="${s('goal.start') || ""}" onchange="change('goal.start', Number(this.value.replace(/,/g,''))||null)"></div></div>
+      <div class="ctlrow"><span class="lbl">시작일</span><div class="stepper"><input type="date" value="${s('goal.start_date') || ""}" onchange="change('goal.start_date', this.value||null)"></div></div>
+      <div class="ctlrow"><span class="lbl">목표</span><span class="seg">${[1.5, 2, 3].map(m => `<button class="${(s('goal.mult') || 2) === m ? "on" : ""}" onclick="change('goal.mult', ${m})">${m}배</button>`).join("")}</span></div>
+      <div class="ctlrow"><span class="lbl">입출금 합계</span><div class="stepper"><input inputmode="numeric" value="${s('goal.flows') || ""}" placeholder="0" onchange="change('goal.flows', Number(this.value.replace(/,/g,''))||0)"></div></div>
+      <div class="sub">시작 뒤 계좌에 넣은 돈은 +, 뺀 돈은 - 로 합쳐 적으세요 (예: 100만 입금, 30만 출금 → 700000). 이 금액을 빼고 진행률을 계산합니다.</div>
       <label>실주문</label>
       <div class="ctlrow">${check('live_pause', !!s('live_pause'), "실주문 멈춤 (알림만 받기)", "sell")}</div>
       <div class="sub">지금: <b>${S?.live ? "실주문 ON" : S?.pc_live && S?.live_pause ? "멈춤 (PC 는 켜짐)" : "OFF (PC 스위치 꺼짐)"}</b>.
@@ -605,6 +615,25 @@ function renderSaveBar() {
 
 render();
 if (cfg().token) refresh();
+function goalInfo(total) {                       // 목표 진행률: 입출금을 뺀 평가금 기준
+  const g = { start: setting("goal.start"), start_date: setting("goal.start_date"), mult: setting("goal.mult") || 2, flows: setting("goal.flows") || 0 };
+  if (!g.start || !total) return null;
+  const adj = total - Number(g.flows), target = g.start * g.mult;
+  const prog = (adj / g.start - 1) / (g.mult - 1) * 100;
+  const days = g.start_date ? (Date.now() - new Date(g.start_date + "T00:00:00+09:00")) / 864e5 : 0;
+  const cagr = days >= 30 && adj > 0 ? (Math.pow(adj / g.start, 365 / days) - 1) * 100 : null;
+  const yrs = cagr > 0 && adj < target ? Math.log(target / adj) / Math.log(1 + cagr / 100) : null;
+  return { ...g, adj, target, prog, days, cagr, yrs, ret: (adj / g.start - 1) * 100 };
+}
+const man = x => (x / 1e4).toLocaleString("ko-KR", { maximumFractionDigits: 0 }) + "만";
+function goalLine(total) {
+  const g = goalInfo(total);
+  if (!g) return "";
+  const w = Math.max(0, Math.min(100, g.prog));
+  return `<div class="goal"><div class="gtxt"><span>🎯 ${g.mult}배 목표 ${man(g.target)} · 현재 ${man(g.adj)} <span class="${cls(g.ret)}">(${pct(g.ret)})</span></span>
+    <span>진행 <b style="color:#fff">${g.prog.toFixed(1)}%</b>${g.yrs ? ` · 이 속도면 ${g.yrs < 1 ? Math.ceil(g.yrs * 12) + "개월" : g.yrs.toFixed(1) + "년"}` : ""}</span></div>
+    <div class="bar"><i style="width:${w}%"></i></div></div>`;
+}
 function goTab(k) {
   if (k === tab) return;
   tab = k; LS.set("tab", k); render(); window.scrollTo(0, 0);
