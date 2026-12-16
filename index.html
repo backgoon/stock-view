@@ -467,7 +467,7 @@ function render() {
   if (tab === "hold") {
     // 정렬: ① 오늘 거래(가장 최근 주문이 위) ② 매도 신호 ③ 매수 신호 ④ 나머지는 계좌 수익률 높은 순
     const day = (S.updated || "").slice(0, 10), last = {};
-    (S.orders || []).filter(o => ["placed", "filled", "cancelled", "cancel_failed", "failed"].includes(o.status))
+    (S.orders || []).filter(o => ["placed", "filled", "cancelled", "cancel_failed", "failed", "expired"].includes(o.status))
       .forEach(o => { if ((o.t || "") > (last[o.code] || "")) last[o.code] = o.t || ""; });
     (S.fills || []).filter(x => x.date === day).forEach(x => { if ((x.t || "") > (last[x.code] || "")) last[x.code] = x.t || ""; });
     const byPnl = (a, b) => (b.acct_pnl ?? -1e9) - (a.acct_pnl ?? -1e9);
@@ -545,7 +545,7 @@ function logFold(k, title, body, defOpen) {     // 기록 탭 접기·펼치기 
 }
 function logView() {
   const al = (S.alerts || []).map(a => `<div class="it"><span class="sub">${esc(a.t)}</span> ${esc(a.msg)} ${a.name ? "· <b>" + esc(a.name) + "</b>" : ""}</div>`).join("");
-  const st = { placed: "주문 중", filled: "체결", cancelled: "취소", simulated: "대기(실주문 OFF)", failed: "실패", blocked: "막음", dropped: "해제", cancel_failed: "취소 실패" };
+  const st = { placed: "주문 중", filled: "체결", cancelled: "취소", simulated: "대기(실주문 OFF)", failed: "실패", blocked: "막음", dropped: "해제", cancel_failed: "취소 실패", expired: "마감 취소(미체결)" };
   const od = (S.orders || []).map(o => {
     const got = o.filled && o.avg_fill ? ` · <b>${o.filled}주 체결 @ ${won(o.avg_fill)}원</b>` : "";
     return `<div class="it"><b style="color:var(--${o.side === "buy" ? "buy" : "sell"})">${esc(o.kind)}</b> <b>${esc(o.name || o.code)}</b> ${o.qty}주 · 주문 ${o.price ? won(o.price) + "원" : "시장가"} · ${st[o.status] || o.status}${got} ${o.why ? "· " + esc(o.why) : ""}</div>`;
@@ -678,6 +678,7 @@ function orderLine(code, checked) {              // 카드에 주문 진행: 봇
   const at = (o.t || "").slice(0, 5), px = o.price ? won(o.price) + "원" : "시장가";
   if (o.status === "placed") return `<div class="ordline">📨 주문 중 · ${esc(o.kind)} ${o.qty}주 @ ${px} (${at})${o.filled ? ` · ${o.filled}주 체결` : ""}</div>`;
   if (o.status === "filled") return `<div class="ordline ok">✅ 체결 · ${o.filled || o.qty}주 @ ${won(o.avg_fill || o.price)}원 (${at} 주문)</div>`;
+  if (o.status === "expired") return `<div class="ordline">⌛ 미체결로 장 마감 취소 · ${o.qty}주 @ ${px}${o.filled ? ` 중 ${o.filled}주 체결` : ""} · 체크 해제됨</div>`;
   if (o.status === "simulated") return checked ? `<div class="ordline">☑️ 연습 주문 · ${o.qty}주 @ ${px} (실주문 꺼짐/멈춤)</div>` : "";
   if (o.status === "failed" || o.status === "blocked") return `<div class="ordline bad">⚠️ 주문 ${o.status === "failed" ? "실패" : "막음"} · ${esc(o.why || "")}</div>`;
   return "";
