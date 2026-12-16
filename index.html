@@ -167,15 +167,15 @@ function item(code) {
            buy_price: f("buy_price"), sell_price: f("sell_price"), stop_price: f("stop_price"), sell_ratio: f("sell_ratio") || setting("default_sell_ratio") || 0.3334, start: f("start"), buy_type: f("buy_type") };
 }
 // 매수 근거 (STRATEGY.md 8-2): 체크할 때 고르고, 체결되면 봇이 근거별 물량·손절 참고가를 기록
-const BUY_TYPES = { weekly: "주봉 신호", breakout: "돌파형", pullback: "눌림형" };
-const autoType = (lv, p) => { const f = lvFlags(lv, p); return lv && (lv.brk60 || f.brkHi) ? "breakout" : lv?.near_sup ? "pullback" : "weekly"; };
+const BUY_TYPES = { weekly: "주봉 신호", breakout: "돌파형", pullback: "눌림형", other: "기타" };   // 기타 = 어느 조건도 아님, 손절 평단 -20%
+const autoType = (lv, p) => { const f = lvFlags(lv, p); return lv && (lv.brk60 || f.brkHi) ? "breakout" : lv?.near_sup ? "pullback" : "other"; };
 const AUTO = {};                               // 화면에 그린 카드별 자동 근거 (체크하는 순간 저장)
 function typePick(code, lv, p, sig) {
   const auto = AUTO[code] = sig ? "weekly" : autoType(lv, p);
   const cur = setting(`items.${code}.buy_type`), on = cur || auto;
   return `<div class="ctlrow"><span class="lbl">매수 근거</span><span class="seg">${Object.entries(BUY_TYPES).map(([k, n]) =>
     `<button class="${on === k ? "on" : ""}" onclick="change('items.${code}.buy_type', '${k}', 0)">${n}${k === auto ? " (자동)" : ""}</button>`).join("")}</span></div>
-    <div class="sub">카드 조건으로 자동 지정 (주봉 매수 신호 → 돌파 → 지지 근처), 틀리면 눌러서 바꾸세요. 손절 참고가: 주봉 신호 = 평단 -20%, 돌파형 = 돌파한 선 -3%, 눌림형 = 지지선 -3% (알림만, 그 수량만)</div>`;
+    <div class="sub">카드 조건으로 자동 지정 (주봉 매수 신호 → 돌파 → 지지 근처 → 기타), 틀리면 눌러서 바꾸세요. 손절 참고가: 주봉 신호·기타 = 평단 -20%, 돌파형 = 돌파한 선 -3%, 눌림형 = 지지선 -3% (알림만, 그 수량만)</div>`;
 }
 function lotSum(v) {                           // 카드 본문: 근거별 물량 한 줄 (손절 참고가는 가장 가까운 것)
   const ls = v.lots || [], p = v.price;
@@ -194,7 +194,7 @@ function lotLines(v) {                         // 접기 안: 근거별 물량�
     const cur = setting(`items.${v.code}.lot_type.${l.key}`) || l.type;
     const d = l.stop ? (p / l.stop - 1) * 100 : null, c = d == null ? "" : d <= 0 ? "srbad" : d <= 2 ? "srwarn" : "";
     return `<div class="lot"><div>🧾 ${esc(l.date.slice(5))} ${l.qty}주 @ ${won(l.price)} · <b>${esc(BUY_TYPES[cur] || cur)}</b>${l.line ? ` (${esc(l.line_label)} ${won(l.line)})` : ""}
-      ${l.stop ? ` · <span class="${c}">손절 참고 ${won(l.stop)} (${pct(-d)})${d <= 0 ? " 도달 → 이 수량 매도 검토" : ""}</span>` : cur === "weekly" ? ` · 손절은 평단 -20%` : ""}</div>
+      ${l.stop ? ` · <span class="${c}">손절 참고 ${won(l.stop)} (${pct(-d)})${d <= 0 ? " 도달 → 이 수량 매도 검토" : ""}</span>` : cur === "weekly" || cur === "other" ? ` · 손절은 평단 -20%` : ""}</div>
       <span class="seg small">${Object.entries(BUY_TYPES).map(([k, n]) => `<button class="${cur === k ? "on" : ""}" onclick="change('items.${v.code}.lot_type.${l.key}', '${k}', 0)">${n}</button>`).join("")}</span></div>`;
   }).join("") + `</div>`;
 }
