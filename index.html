@@ -73,7 +73,7 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .list .it{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .logcard{padding:4px 14px 10px}.logcard details.fold{margin-top:0;border-top:0}
 .logcard .scroll{max-height:55vh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:6px}
-.srline{font-size:12.5px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:2px 6px}.srline small{color:#6b7280}.srline .dot{color:#9ca3af}.sellb{background:#fef2f2;color:#b91c1c;font-weight:700}.watchb{background:#fffbeb;color:#b45309;font-weight:700}.volb{background:#eef2ff;color:#4338ca;font-weight:700}.refb{background:#ecfdf5;color:#047857;font-weight:700}.srwarn{color:var(--warn);font-weight:700}.srbad{color:#dc2626;font-weight:700}
+.srline{font-size:12.5px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:2px 6px}.srline small{color:#6b7280}.srline .dot{color:#9ca3af}.lots{margin:6px 0 0;font-size:12.5px}.lot{padding:5px 0;border-top:1px dashed var(--line)}.seg.small button{font-size:11px;padding:2px 6px}.sellb{background:#fef2f2;color:#b91c1c;font-weight:700}.watchb{background:#fffbeb;color:#b45309;font-weight:700}.volb{background:#eef2ff;color:#4338ca;font-weight:700}.refb{background:#ecfdf5;color:#047857;font-weight:700}.srwarn{color:var(--warn);font-weight:700}.srbad{color:#dc2626;font-weight:700}
 .ordline{font-size:13px;font-weight:700;margin:6px 0 0;padding:6px 8px;border-radius:8px;background:#eff6ff;color:#1d4ed8}
 .ordline.wait{background:#fffbeb;color:#b45309}.ordline.ok{background:#f0fdf4;color:#15803d}.ordline.bad{background:#fef2f2;color:#b91c1c}
 .daytag{font-size:12px;color:var(--sub);font-weight:700;padding:8px 0 2px}
@@ -164,8 +164,29 @@ function setting(path) {
 function item(code) {
   const f = k => setting(`items.${code}.${k}`);
   return { buy_check: !!f("buy_check"), take_check: !!(f("take_check") ?? f("sell_check")), stop_check: !!(f("stop_check") ?? f("sell_check")), rebuy_check: !!f("rebuy_check"), rebuy_mode: f("rebuy_mode"), add_amount: f("add_amount"),
-           buy_price: f("buy_price"), sell_price: f("sell_price"), stop_price: f("stop_price"), sell_ratio: f("sell_ratio") || setting("default_sell_ratio") || 0.3334, start: f("start") };
+           buy_price: f("buy_price"), sell_price: f("sell_price"), stop_price: f("stop_price"), sell_ratio: f("sell_ratio") || setting("default_sell_ratio") || 0.3334, start: f("start"), buy_type: f("buy_type") };
 }
+// 매수 근거 (STRATEGY.md 8-2): 체크할 때 고르고, 체결되면 봇이 근거별 물량·손절 참고가를 기록
+const BUY_TYPES = { weekly: "주봉 신호", breakout: "돌파형", pullback: "눌림형" };
+const autoType = (lv, p) => { const f = lvFlags(lv, p); return lv && (lv.brk60 || f.brkHi) ? "breakout" : lv?.near_sup ? "pullback" : "weekly"; };
+function typePick(code, lv, p) {
+  const cur = setting(`items.${code}.buy_type`), auto = autoType(lv, p), on = cur || auto;
+  return `<div class="ctlrow"><span class="lbl">매수 근거</span><span class="seg">${Object.entries(BUY_TYPES).map(([k, n]) =>
+    `<button class="${on === k ? "on" : ""}" onclick="change('items.${code}.buy_type', '${k}', 0)">${n}${!cur && k === auto ? " (자동)" : ""}</button>`).join("")}</span></div>
+    <div class="sub">체결되면 근거별로 기록. 손절 참고가: 주봉 신호 = 평단 -20%, 돌파형 = 돌파한 선 -3%, 눌림형 = 지지선 -3% (알림만, 그 수량만)</div>`;
+}
+function lotLines(v) {                         // 근거별 물량과 손절 참고가 (체결 뒤 근거 바꾸기)
+  const ls = v.lots || [], p = v.price;
+  if (!ls.length) return "";
+  return `<div class="lots">` + ls.map(l => {
+    const cur = setting(`items.${v.code}.lot_type.${l.key}`) || l.type;
+    const d = l.stop ? (p / l.stop - 1) * 100 : null, c = d == null ? "" : d <= 0 ? "srbad" : d <= 2 ? "srwarn" : "";
+    return `<div class="lot"><div>🧾 ${esc(l.date.slice(5))} ${l.qty}주 @ ${won(l.price)} · <b>${esc(BUY_TYPES[cur] || cur)}</b>${l.line ? ` (${esc(l.line_label)} ${won(l.line)})` : ""}
+      ${l.stop ? ` · <span class="${c}">손절 참고 ${won(l.stop)} (${pct(-d)})${d <= 0 ? " 도달 → 이 수량 매도 검토" : ""}</span>` : cur === "weekly" ? ` · 손절은 평단 -20%` : ""}</div>
+      <span class="seg small">${Object.entries(BUY_TYPES).map(([k, n]) => `<button class="${cur === k ? "on" : ""}" onclick="change('items.${v.code}.lot_type.${l.key}', '${k}', 0)">${n}</button>`).join("")}</span></div>`;
+  }).join("") + `</div>`;
+}
+const lotHit = v => (v.lots || []).some(l => l.stop && v.price <= l.stop);
 function change(path, val, delay = 2500) {
   pending[path] = val;
   const m = path.match(/^items\.(\w+)\./);
@@ -350,6 +371,7 @@ function holdingCard(v) {
     <div class="row sub"><span>계좌 평단 ${won(v.acct_avg)}</span><span>계좌 수익률 <span class="${cls(v.acct_pnl)}">${pct(v.acct_pnl)}</span></span></div>
     ${v.acct_value ? `<div class="row sub"><span></span><span>평가 금액 <b>${won(v.acct_value)}원</b></span></div>` : ""}
     ${srLine(v.lv, p)}
+    ${lotLines(v)}
     <div class="badges">${holdNear(v) ? `<span class="b warn">⚠️ ${holdNear(v)}</span>` : ""}${phase}${v.in_universe ? "" : `<span class="b warn">대상 밖</span>`}
       ${v.weekly_up ? `<span class="b red">주봉 MACD ↑ 골든</span>` : `<span class="b blue">주봉 MACD ↓ 데드</span>`}
       <span class="b">MACD ${pct(v.m_pct)}</span><span class="b">간격 ${pct(v.gap_pct)}</span></div>
@@ -384,6 +406,7 @@ function holdingCard(v) {
       <div class="sub">현재가보다 아래. ${stopTime} <b>【전량 매도】</b>. 비워 두면 전략 손절가(${won(toTick(lv.stop))})만 적용.</div>${warnStop}
       <div class="ctlrow" style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">${check(`items.${v.code}.rebuy_check`, it.rebuy_check, "재매수·추가 매수 체크", "buy")}
         <span class="sub">${checkText(it.rebuy_check, `${won(bp)}원에 ${buyQty}주 지정가 매수 (${bp >= p ? "현재가 이상이라 바로 체결" : "이 가격까지 내려오면 체결"})`)}</span></div>
+      ${typePick(v.code, v.lv, p)}
       <div class="ctlrow"><span class="lbl">매수 수량</span><span class="seg">
         ${v.part ? `<button class="${mode === "sold" ? "on" : ""}" onclick="change('items.${v.code}.rebuy_mode', 'sold')">판 금액만큼 ${rebuyQty(bp)}주</button>` : ""}
         <button class="${mode === "add" ? "on" : ""}" onclick="change('items.${v.code}.rebuy_mode', 'add')">추가 매수 ${won(addAmt)}원어치</button></span></div>
@@ -480,6 +503,7 @@ function buyFold(c, it, pre) {                 // 매수 체크·매수가 (매�
       <div class="ctlrow">${check(`items.${c.code}.buy_check`, it.buy_check, "매수 체크", "buy")}
         <span class="sub">${checkText(it.buy_check, `${won(it.buy_price || c.buy_default)}원 지정가로 ${won(S?.settings?.amount_per_stock)}원어치 매수 (장중)`)}</span></div>
       <div class="ctlrow"><span class="lbl">매수가</span>${stepper(`items.${c.code}.buy_price`, it.buy_price, c.buy_default || c.price, { cur: c.price })}</div>
+      ${typePick(c.code, c.lv, c.price)}
       <div class="sub">기본 매수가는 전일 종가. 신호를 보고 직접 판단해 체크하세요 (주봉 신호는 금요일 종가로 확정).</div>
     </div></details></div>`;
 }
@@ -529,7 +553,7 @@ function render() {
     // ② 매도 검토 ③ 매수 기회 ④ 관망 ⑤ 나머지 (지금 대응해야 하는 순서)
     const grp = v => {
       const f = lvFlags(v.lv, v.price);
-      if (sigOf(v, true) || f.sellHi || f.supBroken) return 2;
+      if (sigOf(v, true) || f.sellHi || f.supBroken || lotHit(v)) return 2;
       if (sigOf(v, false) || f.brkVol) return 3;
       if (f.nearHi || v.lv?.near_sup || v.lv?.ref || v.lv?.brk60 || f.brkHi) return 4;
       return 5;
@@ -538,7 +562,7 @@ function render() {
     const sells = by(2, (a, b) => sigOf(b, true) - sigOf(a, true) || sigRank(a) - sigRank(b) || byPnl(a, b));
     const buys = by(3, (a, b) => sigOf(b, false) - sigOf(a, false) || sigRank(a) - sigRank(b) || byPnl(a, b));
     const watch = by(4, byPnl), rest = by(5, byPnl);
-    const secs = [["오늘 거래 (최근 주문 순)", traded], ["🔴 매도 검토 (익절 신호 · 60일선 아래 고점 근처 · 지지 깨짐)", sells], ["🟢 매수 기회 (주봉 매수 신호 · 돌파 + 거래량)", buys],
+    const secs = [["오늘 거래 (최근 주문 순)", traded], ["🔴 매도 검토 (익절 신호 · 60일선 아래 고점 근처 · 지지 깨짐 · 근거 손절가)", sells], ["🟢 매수 기회 (주봉 매수 신호 · 돌파 + 거래량)", buys],
       ["👀 관망 (고점 근처 돌파 대기 · 지지 근처 · 일봉 참고)", watch], ["나머지 보유 (계좌 수익률 높은 순)", rest]].filter(([, l]) => l.length);
     h = secs.map(([t, l], i) => `<div class="sec-title">${"①②③④⑤"[i]} ${t} ${l.length}</div>` + l.map(holdingCard).join("")).join("");
   } else if (tab === "sig") {
