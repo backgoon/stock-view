@@ -73,7 +73,7 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .list .it{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .logcard{padding:4px 14px 10px}.logcard details.fold{margin-top:0;border-top:0}
 .logcard .scroll{max-height:55vh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:6px}
-.srline{font-size:12.5px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:2px 6px}.srline small{color:#6b7280}.srline .dot{color:#9ca3af}.srwarn{color:var(--warn);font-weight:700}.srbad{color:#dc2626;font-weight:700}
+.srline{font-size:12.5px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:2px 6px}.srline small{color:#6b7280}.srline .dot{color:#9ca3af}.refb{background:#ecfdf5;color:#047857;font-weight:700}.srwarn{color:var(--warn);font-weight:700}.srbad{color:#dc2626;font-weight:700}
 .ordline{font-size:13px;font-weight:700;margin:6px 0 0;padding:6px 8px;border-radius:8px;background:#eff6ff;color:#1d4ed8}
 .ordline.wait{background:#fffbeb;color:#b45309}.ordline.ok{background:#f0fdf4;color:#15803d}.ordline.bad{background:#fef2f2;color:#b91c1c}
 .daytag{font-size:12px;color:var(--sub);font-weight:700;padding:8px 0 2px}
@@ -423,7 +423,8 @@ function srLine(lv, p) {                         // 지지·저항 + 일봉 참�
   const supTxt = sup ? `<span class="${warn ? "srwarn" : ""}">지지 <b>${won(sup.price)}</b> <small>${pct(sd)} ${esc(sup.label)}</small></span>` : `<span class="srbad">지지 없음 (20일 저점 아래)</span>`;
   const resTxt = res.length ? `<span>저항 <b>${won(res[0].price)}</b> <small>${pct(d(res[0].price))} ${esc(res[0].label)}</small>${res[1] ? ` → ${won(res[1].price)} <small>${esc(res[1].label)}</small>` : ""}</span>` : `<span>저항 없음 (20일 고점 위)</span>`;
   return `<div class="srline">${supTxt}${resTxt}</div>
-    <div class="srline sub">일봉 참고: <b class="${lv.d_golden ? "up" : "down"}">${lv.d_golden ? "골든" : "데드"} ${lv.d_days}일째</b> · 힘 ${lv.d_stronger ? "강해짐" : "약해짐"}</div>`;
+    <div class="srline sub">일봉 참고: <b class="${lv.d_golden ? "up" : "down"}">${lv.d_golden ? "골든" : "데드"} ${lv.d_days}일째</b> · 힘 ${lv.d_stronger ? "강해짐" : "약해짐"}${lv.ma20 ? ` · 20일선 ${won(lv.ma20)} <b class="${p > lv.ma20 ? "up" : "down"}">${p > lv.ma20 ? "위" : "아래"}</b>` : ""}</div>
+    ${lv.ref ? `<div class="srline"><span class="b refb">📎 일봉 참고 조건 충족</span><small>일봉 골든 5~9일째 · 주봉 데드·간격 2주 축소 · MACD 0 아래 · 20일선 위 (신호 아님, 참고만)</small></div>` : ""}`;
 }
 function candCard(c) {
   const it = item(c.code);
