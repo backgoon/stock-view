@@ -71,6 +71,9 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .sighead{font-weight:700;font-size:13px;margin:12px 4px 4px}
 .empty{color:var(--sub);text-align:center;padding:30px 10px}
 .list .it{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.logcard{padding:4px 14px 10px}.logcard details.fold{margin-top:0;border-top:0}
+.logcard .scroll{max-height:55vh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:6px}
+.daytag{font-size:12px;color:var(--sub);font-weight:700;padding:8px 0 2px}
 .savebar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);background:#111827;color:#fff;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:6}
 .savebar button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700}
 .form label{display:block;margin:10px 0 4px;font-weight:600}
@@ -505,16 +508,33 @@ function kodexView() {
     </div></div>`;
 }
 
+function logFold(k, title, body, defOpen) {     // 기록 탭 접기·펼치기 (defOpen 이면 처음에 펼침), 안은 스크롤
+  const shut = k + ":shut", open = defOpen ? !openFold.has(shut) : openFold.has(k);
+  const tog = defOpen ? `toggleFold('${shut}', !this.open)` : `toggleFold('${k}', this.open)`;
+  return `<div class="card logcard"><details class="fold" ${open ? "open" : ""} ontoggle="${tog}"><summary><span>${title}</span><span class="arrow"></span></summary>
+    <div class="scroll list">${body}</div></details></div>`;
+}
 function logView() {
   const al = (S.alerts || []).map(a => `<div class="it"><span class="sub">${esc(a.t)}</span> ${esc(a.msg)} ${a.name ? "· <b>" + esc(a.name) + "</b>" : ""}</div>`).join("");
   const st = { placed: "주문 중", filled: "체결", cancelled: "취소", simulated: "대기(실주문 OFF)", failed: "실패", blocked: "막음", dropped: "해제", cancel_failed: "취소 실패" };
-  const od = (S.orders || []).map(o => `<div class="it"><b style="color:var(--${o.side === "buy" ? "buy" : "sell"})">${esc(o.kind)}</b> ${esc(o.code)} ${o.qty}주 @ ${o.price ? won(o.price) : "시장가"} · ${st[o.status] || o.status} ${o.why ? "· " + esc(o.why) : ""}</div>`).join("");
+  const od = (S.orders || []).map(o => {
+    const got = o.filled && o.avg_fill ? ` · <b>${o.filled}주 체결 @ ${won(o.avg_fill)}원</b>` : "";
+    return `<div class="it"><b style="color:var(--${o.side === "buy" ? "buy" : "sell"})">${esc(o.kind)}</b> <b>${esc(o.name || o.code)}</b> ${o.qty}주 · 주문 ${o.price ? won(o.price) + "원" : "시장가"} · ${st[o.status] || o.status}${got} ${o.why ? "· " + esc(o.why) : ""}</div>`;
+  }).join("");
+  let lastDay = "";
+  const fl = (S.fills || []).map(f => {
+    const day = f.date !== lastDay ? `<div class="daytag">${esc(f.date)}</div>` : ""; lastDay = f.date;
+    const buy = f.side === "buy";
+    return day + `<div class="it"><b style="color:var(--${buy ? "buy" : "sell"})">${buy ? "매수" : "매도"}</b> <b>${esc(f.name)}</b> ${f.qty}주 @ <b>${won(f.price)}원</b> = ${won(f.amount)}원
+      <div class="sub">${esc(f.kind)}${f.order_price && f.order_price !== f.price ? ` · 주문가 ${won(f.order_price)}원` : ""} · ${esc(f.t)} 확인</div></div>`;
+  }).join("");
   const tr = S.trades || [];
   const win = tr.filter(t => t.ret > 0).length;
   const td = tr.map(t => `<div class="it"><b>${esc(t.name)}</b> <span class="${cls(t.ret)}">${pct(t.ret)}</span> <span class="sub">${esc(t.start_date)} → ${esc(t.end_date)} · 기준 ${won(t.basis)} → ${won(t.exit)} ${t.adds ? "· 추가 " + t.adds + "회" : ""} ${t.reason ? "· " + esc(t.reason) : ""}</span></div>`).join("");
-  return `<div class="sec-title">오늘 주문</div><div class="card list">${od || `<div class="sub">없음</div>`}</div>
-    <div class="sec-title">알림</div><div class="card list">${al || `<div class="sub">없음</div>`}</div>
-    <div class="sec-title">매매 일지 ${tr.length ? `(승 ${win}/${tr.length}, ${(win / tr.length * 100).toFixed(0)}%)` : ""}</div><div class="card list">${td || `<div class="sub">아직 정리한 종목 없음</div>`}</div>`;
+  return logFold("log:orders", `오늘 주문 ${(S.orders || []).length || ""}`, od || `<div class="sub">없음</div>`, true)
+    + logFold("log:fills", `매매 일지 · 체결 내역 ${(S.fills || []).length || ""}`, fl || `<div class="sub">아직 체결 없음</div>`, true)
+    + logFold("log:trades", `매매 일지 · 정리한 종목 ${tr.length ? `(승 ${win}/${tr.length}, ${(win / tr.length * 100).toFixed(0)}%)` : ""}`, td || `<div class="sub">아직 전량 매도로 정리한 종목 없음</div>`, true)
+    + logFold("log:alerts", `알림 ${(S.alerts || []).length || ""}`, al || `<div class="sub">없음</div>`, false);
 }
 
 function settingsView() {
