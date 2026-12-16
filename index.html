@@ -486,8 +486,11 @@ function render() {
 
 function kodexView() {
   const k = S.kodex || {}, p = k.price;
-  const ks = setting("kodex") || {};
+  const ks = { qty: setting("kodex.qty"), avg: setting("kodex.avg"), start: setting("kodex.start") };   // 저장 전 값도 바로 반영
   const lv = k.levels || {};
+  const basis = Number(ks.start || ks.avg || 0);
+  const vsBasis = basis && p ? (p / basis - 1) * 100 : null;
+  const crossFar = k.cross_price && p && k.cross_price > p * 1.2;
   return `<div class="card">
     <div class="row"><div><span class="name">${esc(k.name)}</span><span class="code">${k.code} · 퇴직연금 · 알림만</span></div>
       <div><div class="price ${cls(k.rate)}">${won(p)}</div><div class="sub" style="text-align:right">전일 대비 <b class="${cls(k.rate)}">${pct(k.rate, 2)}</b></div></div></div>
@@ -496,15 +499,17 @@ function kodexView() {
     <div class="badges">${k.weekly_up ? `<span class="b red">주봉 MACD ↑ 골든</span>` : `<span class="b blue">주봉 MACD ↓ 데드</span>`}
       <span class="b">MACD ${pct(k.m_pct)}</span><span class="b">간격 ${pct(k.gap_pct)}</span></div>
     <div class="levels">
-      ${k.weekly_up ? "" : lvRow("골든크로스 가격 (금 종가가 이 위면)", k.cross_price, p)}
-      ${k.basis ? lvRow("기준가", k.basis, p) + lvRow("손절 -20%", lv.stop, p) + (lv.part ? lvRow("일부 매도 (금 종가 이하)", lv.part, p) : "") + (lv.rebuy ? lvRow("재매수 신호", lv.rebuy, p) : "") + (lv.zero ? lvRow("MACD 0선", lv.zero, p) : "") : ""}
+      ${k.weekly_up ? "" : crossFar ? `<div class="lv"><span style="white-space:nowrap;margin-right:8px">골든크로스</span><span class="sub" style="text-align:right">이번 주는 ${won(k.cross_price)}원(${pct(dist(k.cross_price, p))})이 필요해 사실상 어려움${k.cross_weeks ? ` · 지금 가격 유지 시 약 <b>${k.cross_weeks}주 뒤</b>` : ""}</span></div>`
+        : lvRow("골든크로스 가격 (금 종가가 이 위면)", k.cross_price, p) + (k.cross_weeks > 1 ? `<div class="sub">지금 가격 유지 시 약 ${k.cross_weeks}주 뒤 골든크로스</div>` : "")}
+      ${basis ? lvRow("기준가", basis, p) + lvRow("손절 -20%", basis * 0.8, p) + (lv.part ? lvRow("일부 매도 (금 종가 이하)", lv.part, p) : "") + (lv.rebuy ? lvRow("재매수 신호", lv.rebuy, p) : "") + (lv.zero ? lvRow("MACD 0선", lv.zero, p) : "") : ""}
     </div>
-    ${k.vs_basis != null ? `<div class="sub">기준가 대비 <b class="${cls(k.vs_basis)}">${pct(k.vs_basis)}</b></div>` : ""}
+    ${vsBasis != null ? `<div class="sub" style="font-size:15px">기준가 ${won(basis)}원 대비 현재가 <b class="${cls(vsBasis)}">${pct(vsBasis)}</b>${ks.start ? " (직접 정한 기준가)" : " (평균 단가)"}</div>` : ""}
     <div class="ctl">
-      <div class="sub">퇴직연금은 API 로 잔고를 볼 수 없어 직접 입력합니다. 같은 주봉 MACD 규칙으로 알림만 보냅니다.</div>
+      <div class="sub">퇴직연금 계좌는 봇이 쓰는 한투 앱 키와 다른 계좌라 잔고를 직접 입력합니다. 같은 주봉 MACD 규칙으로 알림만 보냅니다 (보유 수량이 0 이면 알림 없음).</div>
       <div class="ctlrow"><span class="lbl">보유 수량</span><div class="stepper"><input inputmode="numeric" value="${ks.qty || ""}" onchange="change('kodex.qty', Number(this.value)||0)"></div></div>
       <div class="ctlrow"><span class="lbl">평균 단가</span><div class="stepper"><input inputmode="numeric" value="${ks.avg || ""}" onchange="change('kodex.avg', Number(this.value.replace(/,/g,''))||0)"></div></div>
       <div class="ctlrow"><span class="lbl">기준가</span>${stepper("kodex.start", ks.start, ks.avg || p)}</div>
+      <div class="sub">비워 두면 평균 단가가 기준가. 손절 -20% 는 기준가로 계산합니다.</div>
     </div></div>`;
 }
 
