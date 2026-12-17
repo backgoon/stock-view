@@ -87,11 +87,15 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .sec-title{font-weight:700;margin:14px 4px 6px;color:var(--sub);font-size:13px;display:flex;align-items:center;gap:6px}
 .secbtn{margin-left:auto;border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 9px;font-size:13px;color:var(--sub);line-height:22px}
 .sec.closed .secbody{display:none}
-.toc{margin:8px 0 2px}.tocrow{display:flex;gap:6px;align-items:flex-start}.tocchips{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:0}
-.toc button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 9px;font-size:12px;color:var(--ink)}
-.toc button.on{background:#111827;color:#fff;border-color:#111827}.toc .tocall{white-space:nowrap;color:var(--sub)}
-.tocnames{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding:6px;background:#fff;border-radius:10px;border:1px dashed var(--line)}
-.tocnames button{font-size:11.5px;padding:2px 7px}
+#tocbtn{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:7;writing-mode:vertical-rl;background:#111827;color:#fff;border:0;border-radius:10px 0 0 10px;padding:12px 6px;font-size:12px;opacity:.85}
+#dshade{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:8;display:none}#dshade.open{display:block}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(78vw,320px);background:var(--bg);z-index:9;transform:translateX(100%);transition:transform .2s;display:flex;flex-direction:column;box-shadow:-4px 0 16px rgba(0,0,0,.2)}
+#drawer.open{transform:none}
+.dhead{display:flex;gap:6px;align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 12px 10px;background:#111827;color:#fff}.dhead b{flex:1}
+.dhead button{border:1px solid #374151;background:#1f2937;color:#fff;border-radius:8px;padding:4px 8px;font-size:12px}
+.dbody{overflow-y:auto;padding:8px 10px calc(env(safe-area-inset-bottom) + 16px);flex:1}
+.dsec{margin-bottom:10px}.dtitle{display:flex;justify-content:space-between;font-size:13px;font-weight:700;padding:6px 2px;border-bottom:1px solid var(--line)}
+.dnames{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.dnames button{border:1px solid var(--line);background:#fff;border-radius:12px;padding:3px 8px;font-size:12px;color:var(--ink)}
 .card.flash{box-shadow:0 0 0 3px #f59e0b}
 .acct{display:flex;gap:14px;font-size:12px;color:#cbd5e1;margin-top:4px;flex-wrap:wrap}
 html,body{overflow-x:clip;max-width:100%}
@@ -111,6 +115,9 @@ html,body{overflow-x:clip;max-width:100%}
 </header>
 <main id="main"><div class="empty">불러오는 중…</div></main>
 <div class="savebar" id="savebar" style="display:none"></div>
+<button id="tocbtn" onclick="openTOC()" style="display:none">목차</button>
+<div id="dshade" onclick="closeTOC()"></div>
+<div id="drawer"></div>
 
 <script>
 "use strict";
@@ -655,7 +662,6 @@ function render() {
 
 // ---------------------------------------------------------------- 구역 접기·목차 (모든 탭)
 const closedSec = new Set(JSON.parse(LS.get("closedSec") || "[]"));
-let tocOpen = null;                                 // 목차에서 종목 이름을 펼친 구역
 const secKey = t => tab + ":" + (t.dataset.s || t.textContent.replace(/[①-⑥\d,]/g, "").trim().slice(0, 16));
 function wrapSections(m) {
   const errs = [...m.querySelectorAll(":scope > .card.err")];
@@ -670,23 +676,30 @@ function wrapSections(m) {
     } else if (body && !errs.includes(el)) body.append(el);
   }
   const secs = [...m.querySelectorAll(":scope > .sec")];
-  if (!secs.length) return;
   const names = sec => [...sec.querySelectorAll(".secbody > [data-k]")].map(c => [c.dataset.k, c.querySelector(".name")?.textContent || ""]);
-  const allClosed = secs.every(x => x.classList.contains("closed"));
-  const chips = secs.map(x => { const t = x.querySelector(".sec-title"), n = names(x).length;
-    return `<button class="${tocOpen === x.dataset.key ? "on" : ""}" onclick="tocPick('${x.dataset.key}')">${esc(t.dataset.s || t.textContent.replace(/[①-⑥]/g, "").split("(")[0].trim())} <b>${n}</b></button>`; }).join("");
-  const open = secs.find(x => x.dataset.key === tocOpen);
-  const list = open ? `<div class="tocnames">${names(open).map(([k, n]) => `<button onclick="goCard('${k}')">${esc(n)}</button>`).join("") || `<span class="sub">종목 없음</span>`}</div>` : "";
-  m.insertAdjacentHTML("afterbegin", `<div class="toc"><div class="tocrow"><div class="tocchips">${chips}</div>
-    <button class="tocall" onclick="toggleAllSec(${allClosed ? "false" : "true"})">${allClosed ? "모두 펼치기 ▾" : "모두 접기 ▸"}</button></div>${list}</div>`);
+  TOC = secs.map(x => { const t = x.querySelector(".sec-title");
+    return { key: x.dataset.key, closed: x.classList.contains("closed"), label: t.dataset.s || t.textContent.replace(/[①-⑦▾▸]/g, "").split("(")[0].trim(), names: names(x) }; });
+  document.getElementById("tocbtn").style.display = TOC.length ? "" : "none";
+  if (document.getElementById("drawer").classList.contains("open")) drawTOC();
 }
+// 오른쪽 목차 패널: 어디서든 오른쪽 가장자리 버튼 → 구역별 종목 → 누르면 그 카드로
+let TOC = [];
+function drawTOC() {
+  const allClosed = TOC.length && TOC.every(x => x.closed);
+  document.getElementById("drawer").innerHTML = `<div class="dhead"><b>목차</b>
+      <button onclick="toggleAllSec(${allClosed ? "false" : "true"})">${allClosed ? "모두 펼치기 ▾" : "모두 접기 ▸"}</button>
+      <button onclick="closeTOC()">✕</button></div>
+    <div class="dbody">${TOC.map(x => `<div class="dsec"><div class="dtitle" onclick="toggleSec('${x.key}')"><span>${esc(x.label)} <b>${x.names.length}</b></span><span class="sub">${x.closed ? "접힘 ▸" : "▾"}</span></div>
+      <div class="dnames">${x.names.map(([k, n]) => `<button onclick="closeTOC(); goCard('${k}')">${esc(n)}</button>`).join("") || `<span class="sub">종목 없음</span>`}</div></div>`).join("")}</div>`;
+}
+function openTOC() { drawTOC(); document.getElementById("drawer").classList.add("open"); document.getElementById("dshade").classList.add("open"); }
+function closeTOC() { document.getElementById("drawer").classList.remove("open"); document.getElementById("dshade").classList.remove("open"); }
 function saveSec() { LS.set("closedSec", JSON.stringify([...closedSec])); }
 function toggleSec(k) { closedSec.has(k) ? closedSec.delete(k) : closedSec.add(k); saveSec(); render(); }
 function toggleAllSec(close) {
   document.querySelectorAll("#main > .sec").forEach(x => close ? closedSec.add(x.dataset.key) : closedSec.delete(x.dataset.key));
   saveSec(); render();
 }
-function tocPick(k) { tocOpen = tocOpen === k ? null : k; render(); }
 function goCard(k) {                                // 목차에서 종목을 누르면 그 카드로 (접힌 구역이면 펼침)
   const sec = [...document.querySelectorAll("#main > .sec")].find(x => x.querySelector(`[data-k="${k}"]`));
   if (sec && closedSec.has(sec.dataset.key)) { closedSec.delete(sec.dataset.key); saveSec(); render(); }
@@ -906,7 +919,7 @@ function goTab(k) {
   let x0 = null, y0 = 0, t0 = 0;
   document.addEventListener("touchstart", e => {
     const el = e.target;
-    if (e.touches.length !== 1 || el.closest("input, select, textarea, #tabs, .stepper, .seg, .scroll")) { x0 = null; return; }
+    if (e.touches.length !== 1 || el.closest("input, select, textarea, #tabs, .stepper, .seg, .scroll, #drawer")) { x0 = null; return; }
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
   }, { passive: true });
   document.addEventListener("touchend", e => {
