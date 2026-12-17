@@ -615,7 +615,7 @@ function render() {
     const pOf = x => x.price || x.close;
     const near60dg = x => { const lv = x.lv || lvOf(x.code), p = pOf(x);           // 60일선 ±2% + 일봉 골든 1~5일째 (사용자 요청)
       return !!(lv && lv.ma60 && p && Math.abs(p / lv.ma60 - 1) * 100 <= 2 && lv.d_golden && lv.d_days <= 5); };
-    const dgTop = keep(allSig.filter(near60dg), nowSig);         // ⓪ 맨 위
+    const dgTop = keep(allSig.filter(near60dg), nowSig);         // 대기 바로 위 (백테스트 나쁨, 경고)
     const dgCodes = new Set(dgTop.map(x => x.code));
     const hiTop = keep(allSig.filter(x => !dgCodes.has(x.code) && nearHi(x)), nowSig);   // 주봉 신호 + 고점 근처 (돌파 대기)
     const hiCodes = new Set([...dgCodes, ...hiTop.map(x => x.code)]);
@@ -628,14 +628,15 @@ function render() {
     const refs = [...(S.refs || []).filter(c => !shown.has(c.code)), ...waitRef].sort((a, b) => refRank(a.lv, a.price) - refRank(b.lv, b.price) || a.lv.d_days - b.lv.d_days);
     const refCodes = new Set(refs.map(c => c.code));
     const rest = S.candidates.filter(c => !c.signal && !refCodes.has(c.code));
-    let no = 0;                                   // 순서: 60일선 근처+일봉 골든 5일 → 주봉 신호 + 고점 근처 → 주봉 신호 + 60일선 돌파 → 주봉 확정 → 매수 신호 → 일봉 참고 → 대기
+    let no = 0;                                   // 순서: 주봉 신호 + 고점 근처 → 주봉 신호 + 60일선 돌파 → 주봉 확정 → 매수 신호 → 일봉 참고 → 60일선 근처+일봉 골든 5일(백테스트 나쁨) → 대기
     const num = () => "①②③④⑤⑥⑦"[no++];
-    h = (dgTop.length ? `<div class="sec-title" data-s="🎯 60일선+일봉 골든">${num()} 🎯 주봉 신호 + 60일선 근처(±2%) + 일봉 골든 5일 이내 ${dgTop.length}종목</div><div class="card sub">⚠️ 백테스트: 이 조건만 사면 연 -1.6%, 먼저 사면 +3.0%로 신호 전체를 골고루 살 때(+9.6%)보다 크게 낮았습니다.</div>` + dgTop.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
+    h = ""
       + (hiTop.length ? `<div class="sec-title" data-s="⛰ 고점 근처">${num()} ⛰ 주봉 신호 + 고점 근처 (돌파 대기) ${hiTop.length}종목</div><div class="card sub">백테스트: 고점 근처만 사면 연 +7.1% (건당 +5.7%, 60일선 돌파만 +4.9%보다 나음), 다만 신호 전체를 골고루(+9.6%)보다는 낮음.</div>` + hiTop.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
       + (top.length ? `<div class="sec-title" data-s="🚀 60일선 돌파">${num()} 🚀 주봉 신호 + 60일선 돌파 (3일 이내) ${top.length}종목 (지지 근처 ${top.filter(nearSup).length}종목 먼저)</div><div class="card sub">⚠️ 백테스트: 돌파 신호를 먼저 사면 연 +6.7%, 돌파만 사면 +4.9%로 신호 전체를 골고루 살 때(+9.6%)보다 낮았습니다. 보기 편하게 모은 것이고, 아래 신호도 같은 신호입니다.</div>` + top.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
       + (confRest.length ? `<div class="sec-title" data-s="확정 신호">${num()} ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${confRest.length}종목 (MACD 깊은 순) · 체크 + 매수가 → 장중 지정가</div>` + confRest.map(confirmedCard).join("") : "")
       + `<div class="sec-title" data-s="매수 신호">${num()} 매수 신호 ${sig.length}종목 (지금 매수 신호 → 금요일 종가 미리보기)</div>` + (sig.map(candCard).join("") || `<div class="card sub">없음</div>`)
       + (refs.length ? `<div class="sec-title" data-s="📎 일봉 참고">${num()} 📎 일봉 참고 ${refs.length}종목 (돌파+거래량 → 조건 충족 → 돌파 → 지지 근처, 신호 아님)</div>` + refs.map(c => c.cross_price ? candCard(c) : refCard(c)).join("") : "")
+      + (dgTop.length ? `<div class="sec-title" data-s="🎯 60일선+일봉 골든">${num()} 🎯 주봉 신호 + 60일선 근처(±2%) + 일봉 골든 5일 이내 ${dgTop.length}종목</div><div class="card sub">⚠️ 백테스트: 이 조건만 사면 연 -1.6%, 먼저 사면 +3.0%로 신호 전체를 골고루 살 때(+9.6%)보다 크게 낮았습니다.</div>` + dgTop.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
       + `<div class="sec-title" data-s="대기">${num()} 대기 (골든크로스 가격에 가까운 순) · 전체 대상 ${S.universe}종목</div>` + rest.slice(0, 30).map(candCard).join("")
       + `<div class="card sub">매수 조건: 주봉 MACD 가 주가의 -3% 이하인 깊은 곳에서 시그널선을 위로 뚫을 때 (금요일 종가로 확정). 이미 뚫었어도 시그널과 차이가 MACD 깊이의 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내면 매수 신호.</div>`;
   } else if (tab === "kodex") {
