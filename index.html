@@ -84,7 +84,15 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .btn{display:inline-block;background:#2563eb;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:700;font-size:15px;margin-top:12px}
 .btn.gray{background:#6b7280}
 .err{color:#dc2626;font-size:13px;margin-top:8px;white-space:pre-wrap}
-.sec-title{font-weight:700;margin:14px 4px 6px;color:var(--sub);font-size:13px}
+.sec-title{font-weight:700;margin:14px 4px 6px;color:var(--sub);font-size:13px;display:flex;align-items:center;gap:6px}
+.secbtn{margin-left:auto;border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 9px;font-size:13px;color:var(--sub);line-height:22px}
+.sec.closed .secbody{display:none}
+.toc{margin:8px 0 2px}.tocrow{display:flex;gap:6px;align-items:flex-start}.tocchips{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:0}
+.toc button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 9px;font-size:12px;color:var(--ink)}
+.toc button.on{background:#111827;color:#fff;border-color:#111827}.toc .tocall{white-space:nowrap;color:var(--sub)}
+.tocnames{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding:6px;background:#fff;border-radius:10px;border:1px dashed var(--line)}
+.tocnames button{font-size:11.5px;padding:2px 7px}
+.card.flash{box-shadow:0 0 0 3px #f59e0b}
 .acct{display:flex;gap:14px;font-size:12px;color:#cbd5e1;margin-top:4px;flex-wrap:wrap}
 html,body{overflow-x:clip;max-width:100%}
 .acct{row-gap:3px}.acct .up{color:#fca5a5}.acct .down{color:#93c5fd}.acct .idxrow{flex-basis:100%;display:flex;flex-wrap:wrap;column-gap:12px}.acct .idx{white-space:nowrap}
@@ -469,22 +477,23 @@ function lvFlags(lv, p) {
     nearHi: a60 && !brkHi && hd != null && hd >= -2,                         // 60일선 위 고점 2% 이내 → 돌파 대기
   };
 }
+const usd = x => x == null ? "-" : "$" + Number(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const refRank = (lv, p) => { const f = lvFlags(lv, p); return !lv ? 9 : f.brkVol ? 0 : lv.ref ? 1 : lv.brk60 || f.brkHi ? 2 : lv.near_sup ? 3 : 9; };   // 일봉 참고: 돌파+거래량 → 조건 충족 → 돌파 → 지지 근처
-function srLine(lv, p) {                         // 지지·저항 + 일봉 참고 (매매 신호 아님, 보는 용도)
+function srLine(lv, p, fmt = won) {                         // 지지·저항 + 일봉 참고 (매매 신호 아님, 보는 용도)
   if (!lv || !p) return "";
   const d = x => (x / p - 1) * 100, sup = lv.sup, res = lv.res || [];
   const sd = sup ? d(sup.price) : null, warn = sd != null && sd > -2;
-  const supTxt = sup ? `<span class="${warn ? "srwarn" : ""}">지지 <b>${won(sup.price)}</b> <small>${pct(sd)} ${esc(sup.label)}</small></span>` : `<span class="srbad">지지 없음 (20일 저점 아래)</span>`;
-  const resTxt = res.length ? `<span>저항 <b>${won(res[0].price)}</b> <small>${pct(d(res[0].price))} ${esc(res[0].label)}</small>${res[1] ? ` → ${won(res[1].price)} <small>${esc(res[1].label)}</small>` : ""}</span>` : `<span>저항 없음 (20일 고점 위)</span>`;
+  const supTxt = sup ? `<span class="${warn ? "srwarn" : ""}">지지 <b>${fmt(sup.price)}</b> <small>${pct(sd)} ${esc(sup.label)}</small></span>` : `<span class="srbad">지지 없음 (20일 저점 아래)</span>`;
+  const resTxt = res.length ? `<span>저항 <b>${fmt(res[0].price)}</b> <small>${pct(d(res[0].price))} ${esc(res[0].label)}</small>${res[1] ? ` → ${fmt(res[1].price)} <small>${esc(res[1].label)}</small>` : ""}</span>` : `<span>저항 없음 (20일 고점 위)</span>`;
   return `<div class="srline">${supTxt}${resTxt}</div>
-    <div class="srline sub">일봉 참고: <b class="${lv.d_golden ? "up" : "down"}">${lv.d_golden ? "골든" : "데드"} ${lv.d_days}일째</b> · 힘 ${lv.d_stronger ? "강해짐" : "약해짐"}${[["20일선", lv.ma20], ["60일선", lv.ma60]].filter(([, x]) => x).map(([n, x]) => ` · ${n} ${won(x)} <b class="${p > x ? "up" : "down"}">${p > x ? "위" : "아래"}</b>`).join("")}</div>
+    <div class="srline sub">일봉 참고: <b class="${lv.d_golden ? "up" : "down"}">${lv.d_golden ? "골든" : "데드"} ${lv.d_days}일째</b> · 힘 ${lv.d_stronger ? "강해짐" : "약해짐"}${[["20일선", lv.ma20], ["60일선", lv.ma60]].filter(([, x]) => x).map(([n, x]) => ` · ${n} ${fmt(x)} <b class="${p > x ? "up" : "down"}">${p > x ? "위" : "아래"}</b>`).join("")}</div>
     ${(() => {
       const f = lvFlags(lv, p), bs = [
-        f.supBroken && `<span class="b sellb">🔴 지지 깨짐 (20일 저점 ${won(lv.low20)} 아래) → 손절 검토</span>`,
-        f.sellHi && `<span class="b sellb">🔴 60일선 아래 + 20일 고점 ${won(lv.hi20)} 근처 → 일부 매도 검토</span>`,
+        f.supBroken && `<span class="b sellb">🔴 지지 깨짐 (20일 저점 ${fmt(lv.low20)} 아래) → 손절 검토</span>`,
+        f.sellHi && `<span class="b sellb">🔴 60일선 아래 + 20일 고점 ${fmt(lv.hi20)} 근처 → 일부 매도 검토</span>`,
         lv.brk60 && `<span class="b refb">🚀 60일선 돌파 (3일 이내)</span>`,
-        f.brkHi && `<span class="b refb">⛰ 20일 고점 ${won(lv.hi20)} 돌파</span>`,
-        f.nearHi && `<span class="b watchb">👀 고점 ${won(lv.hi20)} 근처 (${pct(f.hd)}) → 돌파 대기</span>`,
+        f.brkHi && `<span class="b refb">⛰ 20일 고점 ${fmt(lv.hi20)} 돌파</span>`,
+        f.nearHi && `<span class="b watchb">👀 고점 ${fmt(lv.hi20)} 근처 (${pct(f.hd)}) → 돌파 대기</span>`,
         lv.near_sup && `<span class="b refb">🛟 지지 근처 (2% 이내)</span>`,
         lv.vol_ratio && lv.vol_ratio >= 1.5 && `<span class="b volb">📢 거래량 ${lv.vol_ratio.toFixed(1)}배 (20일 평균 대비)</span>`,
       ].filter(Boolean);
@@ -534,7 +543,7 @@ function refCard(c) {                          // 일봉 참고 조건 충족 (�
 }
 
 // ---------------------------------------------------------------- 화면
-const TABS = [["hold", "보유"], ["sig", "보유 신호"], ["cand", "매수 후보"], ["kodex", "KODEX"], ["log", "기록"], ["set", "설정"]];
+const TABS = [["hold", "보유"], ["sig", "보유 신호"], ["cand", "매수 후보"], ["kodex", "KODEX"], ["fx", "해외"], ["log", "기록"], ["set", "설정"]];
 if (!TABS.some(([k]) => k === tab)) tab = "hold";
 
 function render() {
@@ -579,9 +588,9 @@ function render() {
     const sells = by(2, (a, b) => sigOf(b, true) - sigOf(a, true) || sigRank(a) - sigRank(b) || byPnl(a, b));
     const buys = by(3, (a, b) => sigOf(b, false) - sigOf(a, false) || sigRank(a) - sigRank(b) || byPnl(a, b));
     const watch = by(4, byPnl), rest = by(5, byPnl);
-    const secs = [["오늘 거래 (최근 주문 순)", traded], ["🔴 매도 검토 (익절 신호 · 60일선 아래 고점 근처 · 지지 깨짐 · 근거 손절가)", sells], ["🟢 매수 기회 (주봉 매수 신호 · 돌파 + 거래량)", buys],
-      ["👀 관망 (고점 근처 돌파 대기 · 지지 근처 · 일봉 참고)", watch], ["나머지 보유 (계좌 수익률 높은 순)", rest]].filter(([, l]) => l.length);
-    h = secs.map(([t, l], i) => `<div class="sec-title">${"①②③④⑤"[i]} ${t} ${l.length}</div>` + l.map(holdingCard).join("")).join("");
+    const secs = [["오늘 거래 (최근 주문 순)", traded, "오늘 거래"], ["🔴 매도 검토 (익절 신호 · 60일선 아래 고점 근처 · 지지 깨짐 · 근거 손절가)", sells, "🔴 매도"], ["🟢 매수 기회 (주봉 매수 신호 · 돌파 + 거래량)", buys, "🟢 매수"],
+      ["👀 관망 (고점 근처 돌파 대기 · 지지 근처 · 일봉 참고)", watch, "👀 관망"], ["나머지 보유 (계좌 수익률 높은 순)", rest, "나머지"]].filter(([, l]) => l.length);
+    h = secs.map(([t, l, sh], i) => `<div class="sec-title" data-s="${sh}">${"①②③④⑤"[i]} ${t} ${l.length}</div>` + l.map(holdingCard).join("")).join("");
   } else if (tab === "sig") {
     const rows = [];
     S.holdings.forEach(v => sigList(v).forEach(x => rows.push({ v, x })));
@@ -589,6 +598,7 @@ function render() {
     rows.sort((a, b) => rk[a.x.state] - rk[b.x.state] || a.x.dist - b.x.dist);
     const seen = new Set();
     h = `<div class="card sub">익절 신호: 기준가 +5% 이상에서 주봉 MACD 데드크로스 간격이 ${S.settings.sell_gap_pct ?? 3}% 이상 벌어짐 (금요일 종가).<br>재매수 신호: 익절한 종목이 판 가격보다 낮고 주봉 MACD 가 다시 골든크로스하거나 가까워짐.<br>추가 매수 신호: 보유 종목의 주봉 MACD 가 (높이와 상관없이) 골든크로스했거나, 이미 골든인데 시그널과 차이가 MACD 깊이의 ${S.settings.buy_gap_ratio_pct ?? 20}% 또는 주가의 ${S.settings.hold_buy_gap_pct ?? 1}% 이내. 살지는 직접 판단 (재매수·추가 매수 체크).<br>확정 → 금요일 미리보기 → 임박(남은 % 작은 순) 순서입니다.</div>`
+      + `<div class="sec-title" data-s="보유 신호">보유 신호 ${new Set(rows.map(r => r.v.code)).size}종목</div>`
       + (rows.filter(r => !seen.has(r.v.code) && seen.add(r.v.code)).map(r =>
         `<div class="sighead">${r.x.type === "take" ? "🟦" : "🟥"} ${SIGNAME[r.x.type]} · ${SIGSTATE[r.x.state]}${r.x.state === "near" ? ` · ${r.x.dist.toFixed(1)}% 남음` : ""}</div>` + holdingCard(r.v)).join("")
         || `<div class="card sub">지금은 익절·재매수·추가 매수 신호나 임박한 종목이 없습니다.</div>`);
@@ -615,22 +625,93 @@ function render() {
     const rest = S.candidates.filter(c => !c.signal && !refCodes.has(c.code));
     let no = 0;                                   // 순서: 주봉 신호 + 고점 근처 → 주봉 신호 + 60일선 돌파 → 주봉 확정 → 매수 신호 → 일봉 참고 → 대기
     const num = () => "①②③④⑤⑥"[no++];
-    h = (hiTop.length ? `<div class="sec-title">${num()} ⛰ 주봉 신호 + 고점 근처 (돌파 대기) ${hiTop.length}종목</div>` + hiTop.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
-      + (top.length ? `<div class="sec-title">${num()} 🚀 주봉 신호 + 60일선 돌파 (3일 이내) ${top.length}종목 (지지 근처 ${top.filter(nearSup).length}종목 먼저)</div><div class="card sub">⚠️ 백테스트: 돌파 신호를 먼저 사면 연 +6.7%, 돌파만 사면 +4.9%로 신호 전체를 골고루 살 때(+9.6%)보다 낮았습니다. 보기 편하게 모은 것이고, 아래 신호도 같은 신호입니다.</div>` + top.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
-      + (confRest.length ? `<div class="sec-title">${num()} ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${confRest.length}종목 (MACD 깊은 순) · 체크 + 매수가 → 장중 지정가</div>` + confRest.map(confirmedCard).join("") : "")
-      + `<div class="sec-title">${num()} 매수 신호 ${sig.length}종목 (지금 매수 신호 → 금요일 종가 미리보기)</div>` + (sig.map(candCard).join("") || `<div class="card sub">없음</div>`)
-      + (refs.length ? `<div class="sec-title">${num()} 📎 일봉 참고 ${refs.length}종목 (돌파+거래량 → 조건 충족 → 돌파 → 지지 근처, 신호 아님)</div>` + refs.map(c => c.cross_price ? candCard(c) : refCard(c)).join("") : "")
-      + `<div class="sec-title">${num()} 대기 (골든크로스 가격에 가까운 순) · 전체 대상 ${S.universe}종목</div>` + rest.slice(0, 30).map(candCard).join("")
+    h = (hiTop.length ? `<div class="sec-title" data-s="⛰ 고점 근처">${num()} ⛰ 주봉 신호 + 고점 근처 (돌파 대기) ${hiTop.length}종목</div>` + hiTop.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
+      + (top.length ? `<div class="sec-title" data-s="🚀 60일선 돌파">${num()} 🚀 주봉 신호 + 60일선 돌파 (3일 이내) ${top.length}종목 (지지 근처 ${top.filter(nearSup).length}종목 먼저)</div><div class="card sub">⚠️ 백테스트: 돌파 신호를 먼저 사면 연 +6.7%, 돌파만 사면 +4.9%로 신호 전체를 골고루 살 때(+9.6%)보다 낮았습니다. 보기 편하게 모은 것이고, 아래 신호도 같은 신호입니다.</div>` + top.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
+      + (confRest.length ? `<div class="sec-title" data-s="확정 신호">${num()} ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${confRest.length}종목 (MACD 깊은 순) · 체크 + 매수가 → 장중 지정가</div>` + confRest.map(confirmedCard).join("") : "")
+      + `<div class="sec-title" data-s="매수 신호">${num()} 매수 신호 ${sig.length}종목 (지금 매수 신호 → 금요일 종가 미리보기)</div>` + (sig.map(candCard).join("") || `<div class="card sub">없음</div>`)
+      + (refs.length ? `<div class="sec-title" data-s="📎 일봉 참고">${num()} 📎 일봉 참고 ${refs.length}종목 (돌파+거래량 → 조건 충족 → 돌파 → 지지 근처, 신호 아님)</div>` + refs.map(c => c.cross_price ? candCard(c) : refCard(c)).join("") : "")
+      + `<div class="sec-title" data-s="대기">${num()} 대기 (골든크로스 가격에 가까운 순) · 전체 대상 ${S.universe}종목</div>` + rest.slice(0, 30).map(candCard).join("")
       + `<div class="card sub">매수 조건: 주봉 MACD 가 주가의 -3% 이하인 깊은 곳에서 시그널선을 위로 뚫을 때 (금요일 종가로 확정). 이미 뚫었어도 시그널과 차이가 MACD 깊이의 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내면 매수 신호.</div>`;
   } else if (tab === "kodex") {
     h = kodexView();
+  } else if (tab === "fx") {
+    h = foreignView();
   } else if (tab === "log") {
     h = logView();
   }
   const anc = viewAnchor();
   m.innerHTML = (S.notify_error ? `<div class="card err">🔕 ${esc(S.notify_error)}</div>` : "") + h + (S.errors?.length ? `<div class="card err">PC 오류\n${esc(S.errors.join("\n"))}</div>` : "");
+  wrapSections(m);
   keepAnchor(anc);
   renderSaveBar();
+}
+
+// ---------------------------------------------------------------- 구역 접기·목차 (모든 탭)
+const closedSec = new Set(JSON.parse(LS.get("closedSec") || "[]"));
+let tocOpen = null;                                 // 목차에서 종목 이름을 펼친 구역
+const secKey = t => tab + ":" + (t.dataset.s || t.textContent.replace(/[①-⑥\d,]/g, "").trim().slice(0, 16));
+function wrapSections(m) {
+  const errs = [...m.querySelectorAll(":scope > .card.err")];
+  let body = null;
+  for (const el of [...m.children]) {
+    if (el.classList.contains("sec-title")) {
+      const sec = document.createElement("div"), k = secKey(el);
+      sec.className = "sec" + (closedSec.has(k) ? " closed" : ""); sec.dataset.key = k;
+      el.before(sec); sec.append(el);
+      el.insertAdjacentHTML("beforeend", `<button class="secbtn" onclick="toggleSec('${k}')">${closedSec.has(k) ? "▸" : "▾"}</button>`);
+      body = document.createElement("div"); body.className = "secbody"; sec.append(body);
+    } else if (body && !errs.includes(el)) body.append(el);
+  }
+  const secs = [...m.querySelectorAll(":scope > .sec")];
+  if (!secs.length) return;
+  const names = sec => [...sec.querySelectorAll(".secbody > [data-k]")].map(c => [c.dataset.k, c.querySelector(".name")?.textContent || ""]);
+  const allClosed = secs.every(x => x.classList.contains("closed"));
+  const chips = secs.map(x => { const t = x.querySelector(".sec-title"), n = names(x).length;
+    return `<button class="${tocOpen === x.dataset.key ? "on" : ""}" onclick="tocPick('${x.dataset.key}')">${esc(t.dataset.s || t.textContent.replace(/[①-⑥]/g, "").split("(")[0].trim())} <b>${n}</b></button>`; }).join("");
+  const open = secs.find(x => x.dataset.key === tocOpen);
+  const list = open ? `<div class="tocnames">${names(open).map(([k, n]) => `<button onclick="goCard('${k}')">${esc(n)}</button>`).join("") || `<span class="sub">종목 없음</span>`}</div>` : "";
+  m.insertAdjacentHTML("afterbegin", `<div class="toc"><div class="tocrow"><div class="tocchips">${chips}</div>
+    <button class="tocall" onclick="toggleAllSec(${allClosed ? "false" : "true"})">${allClosed ? "모두 펼치기 ▾" : "모두 접기 ▸"}</button></div>${list}</div>`);
+}
+function saveSec() { LS.set("closedSec", JSON.stringify([...closedSec])); }
+function toggleSec(k) { closedSec.has(k) ? closedSec.delete(k) : closedSec.add(k); saveSec(); render(); }
+function toggleAllSec(close) {
+  document.querySelectorAll("#main > .sec").forEach(x => close ? closedSec.add(x.dataset.key) : closedSec.delete(x.dataset.key));
+  saveSec(); render();
+}
+function tocPick(k) { tocOpen = tocOpen === k ? null : k; render(); }
+function goCard(k) {                                // 목차에서 종목을 누르면 그 카드로 (접힌 구역이면 펼침)
+  const sec = [...document.querySelectorAll("#main > .sec")].find(x => x.querySelector(`[data-k="${k}"]`));
+  if (sec && closedSec.has(sec.dataset.key)) { closedSec.delete(sec.dataset.key); saveSec(); render(); }
+  const el = document.querySelector(`#main [data-k="${k}"]`);
+  if (!el) return;
+  const top = el.getBoundingClientRect().top + window.scrollY - (document.querySelector("header")?.offsetHeight || 0) - 8;
+  window.scrollTo({ top, behavior: "smooth" });
+  el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1200);
+}
+
+// ---------------------------------------------------------------- 해외 (모니터링만)
+function foreignView() {
+  const fs = S.foreign || [];
+  if (!fs.length) return `<div class="card sub">해외 시세를 받는 중입니다 (10분마다, 봇을 새로 켠 뒤 잠시 기다려 주세요).</div>`;
+  return `<div class="sec-title" data-s="해외">해외 주식 ${fs.length}종목 · 모니터링만 (알림·주문 없음)</div>` + fs.map(foreignCard).join("")
+    + `<div class="card sub">네이버 해외주식 시세 (10분마다, 현지 장중엔 지연될 수 있음). 주봉 MACD·지지·저항은 국내와 같은 방식이며 미국 거래일 기준입니다.</div>`;
+}
+function foreignCard(k) {
+  const p = k.price, link = `<a class="chart" href="https://m.stock.naver.com/worldstock/stock/${encodeURIComponent(k.code)}/total" target="_blank" rel="noopener">📈 차트</a>`;
+  if (k.note || p == null) return `<div class="card" data-k="x:${esc(k.code)}"><span class="name">${esc(k.name)}</span><span class="code">${esc(k.code)}</span>${link}<div class="sub">${esc(k.note || "시세 없음")}</div></div>`;
+  const cp = k.cross_price, far = cp && cp > p * 1.2;
+  return `<div class="card" data-k="x:${esc(k.code)}">
+    <div class="row"><div><span class="name">${esc(k.name)}</span><span class="code">${esc(k.code)} · ${k.status === "OPEN" ? "장중" : "장 마감"} ${esc(k.at || "")}</span>${link}</div>
+      <div><div class="price ${cls(k.rate)}">${usd(p)}</div><div class="sub" style="text-align:right">전일 대비 <b class="${cls(k.rate)}">${pct(k.rate, 2)}</b></div></div></div>
+    ${srLine(k.lv, p, usd)}
+    ${k.buy_signal ? `<div class="signal buy">🟥 이번 주 금요일 종가가 지금 가격이면 주봉 매수 신호 (참고)</div>` : ""}
+    <div class="badges">${k.weekly_up ? `<span class="b red">주봉 MACD ↑ 골든</span>` : `<span class="b blue">주봉 MACD ↓ 데드</span>`}
+      ${k.m_pct != null ? `<span class="b">MACD ${pct(k.m_pct)}</span><span class="b">간격 ${pct(k.gap_pct)}</span>` : ""}</div>
+    ${cp ? `<div class="levels"><div class="lv"><span>${k.weekly_up ? "골든 유지 하한 (금 종가가 이 아래면 데드크로스)" : "골든크로스 가격 (금 종가가 이 위면)"}</span>
+      <span><b>${usd(cp)}</b> <small class="${cls(dist(cp, p))}">${pct(dist(cp, p))}</small></span></div>
+      ${!k.weekly_up && k.cross_weeks ? `<div class="sub">${far ? "이번 주는 사실상 어려움 · " : ""}지금 가격 유지 시 약 ${k.cross_weeks}주 뒤 골든크로스</div>` : ""}</div>` : ""}
+  </div>`;
 }
 
 function kodexView() {
