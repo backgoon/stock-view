@@ -85,7 +85,7 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .btn.gray{background:#6b7280}
 .err{color:#dc2626;font-size:13px;margin-top:8px;white-space:pre-wrap}
 .sec-title{font-weight:700;margin:14px 4px 6px;color:var(--sub);font-size:13px;display:flex;align-items:center;gap:6px}
-.secbtn{margin-left:auto;border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 9px;font-size:13px;color:var(--sub);line-height:22px}
+.secbtn{margin-left:auto;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:0 9px;font-size:13px;color:var(--sub);line-height:22px}
 .sec.closed .secbody{display:none}
 #tocbtn{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:7;writing-mode:vertical-rl;background:#111827;color:#fff;border:0;border-radius:10px 0 0 10px;padding:12px 6px;font-size:12px;opacity:.85}
 #dshade{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:8;display:none}#dshade.open{display:block}
@@ -95,6 +95,8 @@ details.fold>summary .arrow::after{content:"펼치기 ▼"}details.fold[open]>su
 .dhead button{border:1px solid #374151;background:#1f2937;color:#fff;border-radius:8px;padding:4px 8px;font-size:12px}
 .dbody{overflow-y:auto;padding:8px 10px calc(env(safe-area-inset-bottom) + 16px);flex:1}
 .dsec{margin-bottom:10px}.dtitle{display:flex;justify-content:space-between;font-size:13px;font-weight:700;padding:6px 2px;border-bottom:1px solid var(--line)}
+.dnames small{margin-left:3px;font-size:10px;font-weight:700}
+.star{border:0;background:none;font-size:18px;line-height:1;padding:0 4px;color:#9ca3af;vertical-align:middle}.star.on{color:#f59e0b}
 .dnames{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.dnames button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:3px 8px;font-size:12px;color:var(--ink)}
 .card.flash{box-shadow:0 0 0 3px #f59e0b}
 .acct{display:flex;gap:14px;font-size:12px;color:#cbd5e1;margin-top:4px;flex-wrap:wrap}
@@ -461,7 +463,7 @@ function confirmedCard(b) {
   const it = item(b.code);
   const c = S.confirmed;
   return `<div class="card" data-k="f:${b.code}">
-    <div class="row"><div><span class="name">${esc(b.name)}</span><span class="code">${b.code}</span>${meta((S.candidates.find(c => c.code === b.code) || {}).sector, (S.candidates.find(c => c.code === b.code) || {}).cap)}${chartLink(b.code)}</div>
+    <div class="row"><div>${star(b.code, b.name)}<span class="name">${esc(b.name)}</span><span class="code">${b.code}</span>${meta((S.candidates.find(c => c.code === b.code) || {}).sector, (S.candidates.find(c => c.code === b.code) || {}).cap)}${chartLink(b.code)}</div>
       <div class="price">${won(b.close)}</div></div>
     <div class="signal buy">🟥 ${esc((c.week || c.date).slice(5))} 주봉 확정 신호 · MACD ${pct(b.m_pct)}</div>
     <div class="sub">매수 체크 + 매수가 → 장중 지정가 · 약 ${won(S.settings.amount_per_stock)}원어치 (${Math.floor(S.settings.amount_per_stock / (it.buy_price || b.close))}주). 기본 매수가는 확정 종가.</div>
@@ -512,7 +514,7 @@ function srLine(lv, p, fmt = won) {                         // 지지·저항 + 
 function candCard(c) {
   const it = item(c.code);
   return `<div class="card" data-k="c:${c.code}">
-    <div class="row"><div><span class="name">${esc(c.name)}</span><span class="code">${c.code}</span>${meta(c.sector, c.cap)}${chartLink(c.code)}</div>
+    <div class="row"><div>${star(c.code, c.name)}<span class="name">${esc(c.name)}</span><span class="code">${c.code}</span>${meta(c.sector, c.cap)}${chartLink(c.code)}</div>
       <div><div class="price ${cls(c.rate)}">${won(c.price)}</div>${c.rate != null ? `<div class="sub" style="text-align:right">전일 대비 <b class="${cls(c.rate)}">${pct(c.rate, 2)}</b></div>` : ""}</div></div>
     ${srLine(c.lv, c.price)}
     ${c.kind === "hold" ? `<div class="signal buy">🟥 깊은 곳에서 골든 ${c.weeks}주째 · 시그널과 차이 ${Math.round(c.ratio)}% (기준 ${S.settings.buy_gap_ratio_pct ?? 20}% 이내) → 지금 매수 신호</div>`
@@ -543,7 +545,7 @@ function buyFold(c, it, pre) {                 // 매수 체크·매수가 (매�
 }
 function refCard(c) {                          // 일봉 참고 조건 충족 (신호 아님)
   return `<div class="card" data-k="r:${c.code}">
-    <div class="row"><div><span class="name">${esc(c.name)}</span><span class="code">${c.code}</span>${meta(c.sector, c.cap)}${chartLink(c.code)}</div>
+    <div class="row"><div>${star(c.code, c.name)}<span class="name">${esc(c.name)}</span><span class="code">${c.code}</span>${meta(c.sector, c.cap)}${chartLink(c.code)}</div>
       <div><div class="price ${cls(c.rate)}">${won(c.price)}</div>${c.rate != null ? `<div class="sub" style="text-align:right">전일 대비 <b class="${cls(c.rate)}">${pct(c.rate, 2)}</b></div>` : ""}</div></div>
     ${srLine(c.lv, c.price)}
     <div class="badges"><span class="b blue">주봉 MACD ↓ 데드</span><span class="b">주봉 MACD ${pct(c.m_pct)}</span></div>
@@ -611,15 +613,21 @@ function render() {
         `<div class="sighead">${r.x.type === "take" ? "🟦" : "🟥"} ${SIGNAME[r.x.type]} · ${SIGSTATE[r.x.state]}${r.x.state === "near" ? ` · ${r.x.dist.toFixed(1)}% 남음` : ""}</div>` + holdingCard(r.v)).join("")
         || `<div class="card sub">지금은 익절·재매수·추가 매수 신호나 임박한 종목이 없습니다.</div>`);
   } else if (tab === "cand") {
-    const conf = S.confirmed?.weekly ? (S.confirmed.buys || []) : [];
+    const CAND = S.candidates.filter(x => !FAV[x.code]), REFS = (S.refs || []).filter(x => !FAV[x.code]);
+    const notFav = x => !FAV[x.code];                             // 즐겨찾기는 맨 위 구역에만 (사용자 요청)
+    const allConf = S.confirmed?.weekly ? (S.confirmed.buys || []) : [];
+    const favCards = Object.keys(FAV).map(code => { const f = allConf.find(b => b.code === code), c = S.candidates.find(c => c.code === code), r = (S.refs || []).find(c => c.code === code);
+      return f ? confirmedCard(f) : c ? (c.cross_price || !r ? candCard(c) : refCard(r)) : r ? refCard(r)
+        : `<div class="card" data-k="v:${code}"><div class="row"><div>${star(code, FAV[code])}<span class="name">${esc(FAV[code])}</span><span class="code">${code}</span>${chartLink(code)}</div></div><div class="sub">지금은 매수 후보 목록에 없습니다 (☆ 눌러 빼기)</div></div>`; });
+    const conf = allConf.filter(notFav);
     const confCodes = new Set(conf.map(b => b.code));
-    const lvOf = code => (S.candidates.find(c => c.code === code) || {}).lv;
+    const lvOf = code => (CAND.find(c => c.code === code) || {}).lv;
     const brk = x => !!(x.lv || lvOf(x.code))?.brk60;          // 주봉 신호 + 60일선 돌파 3일 이내 → 맨 위 (사용자 요청)
     const nearSup = x => !!(x.lv || lvOf(x.code))?.near_sup;   // 그중 지지선 근처(2% 이내) → 고점 근처(2% 이내) 순으로 위 (사용자 요청)
     const nearHi = x => !!lvFlags(x.lv || lvOf(x.code), x.price || x.close).nearHi;
     const nowSig = x => x.kind === "hold" ? 0 : 1;               // 지금 매수 신호(골든 유지·차이 작음) → 금요일 종가 미리보기
     const keep = (arr, key) => arr.map((x, i) => [x, i]).sort((a, b) => key(a[0]) - key(b[0]) || a[1] - b[1]).map(([x]) => x);
-    const allSig = [...conf, ...S.candidates.filter(c => c.signal && !confCodes.has(c.code))];
+    const allSig = [...conf, ...CAND.filter(c => c.signal && !confCodes.has(c.code))];
     const pOf = x => x.price || x.close;
     const near60dg = x => { const lv = x.lv || lvOf(x.code), p = pOf(x);           // 60일선 ±2% + 일봉 골든 1~5일째 (사용자 요청)
       return !!(lv && lv.ma60 && p && Math.abs(p / lv.ma60 - 1) * 100 <= 2 && lv.d_golden && lv.d_days <= 5); };
@@ -630,15 +638,16 @@ function render() {
     const top = keep(allSig.filter(x => !hiCodes.has(x.code) && brk(x)), x => (nearSup(x) ? 0 : 10) + nowSig(x));   // ② 60일선 돌파 (지지 근처 먼저)
     const topCodes = new Set([...hiCodes, ...top.map(x => x.code)]);
     const confRest = conf.filter(b => !topCodes.has(b.code));
-    const sig = keep(S.candidates.filter(c => c.signal && !confCodes.has(c.code) && !topCodes.has(c.code)), nowSig);
+    const sig = keep(CAND.filter(c => c.signal && !confCodes.has(c.code) && !topCodes.has(c.code)), nowSig);
     const shown = new Set([...confCodes, ...sig.map(c => c.code)]);
-    const waitRef = S.candidates.filter(c => !c.signal && refRank(c.lv, c.price) < 9 && !(S.refs || []).some(r => r.code === c.code));   // 대기 후보 중 돌파·지지 근처
-    const refs = [...(S.refs || []).filter(c => !shown.has(c.code)), ...waitRef].sort((a, b) => refRank(a.lv, a.price) - refRank(b.lv, b.price) || a.lv.d_days - b.lv.d_days);
+    const waitRef = CAND.filter(c => !c.signal && refRank(c.lv, c.price) < 9 && !REFS.some(r => r.code === c.code));   // 대기 후보 중 돌파·지지 근처
+    const refs = [...REFS.filter(c => !shown.has(c.code)), ...waitRef].sort((a, b) => refRank(a.lv, a.price) - refRank(b.lv, b.price) || a.lv.d_days - b.lv.d_days);
     const refCodes = new Set(refs.map(c => c.code));
-    const rest = S.candidates.filter(c => !c.signal && !refCodes.has(c.code));
+    const rest = CAND.filter(c => !c.signal && !refCodes.has(c.code));
     let no = 0;                                   // 순서: 주봉 신호 + 고점 근처 → 주봉 신호 + 60일선 돌파 → 주봉 확정 → 매수 신호 → 일봉 참고 → 60일선 근처+일봉 골든 5일(백테스트 나쁨) → 대기
-    const num = () => "①②③④⑤⑥⑦"[no++];
+    const num = () => "①②③④⑤⑥⑦⑧"[no++];
     h = ""
+      + (favCards.length ? `<div class="sec-title" data-s="⭐ 즐겨찾기">${num()} ⭐ 즐겨찾기 ${favCards.length}종목</div>` + favCards.join("") : "")
       + (hiTop.length ? `<div class="sec-title" data-s="⛰ 고점 근처">${num()} ⛰ 주봉 신호 + 고점 근처 (돌파 대기) ${hiTop.length}종목</div><div class="card sub">백테스트: 고점 근처만 사면 연 +7.1% (건당 +5.7%, 60일선 돌파만 +4.9%보다 나음), 다만 신호 전체를 골고루(+9.6%)보다는 낮음.</div>` + hiTop.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
       + (top.length ? `<div class="sec-title" data-s="🚀 60일선 돌파">${num()} 🚀 주봉 신호 + 60일선 돌파 (3일 이내) ${top.length}종목 (지지 근처 ${top.filter(nearSup).length}종목 먼저)</div><div class="card sub">⚠️ 백테스트: 돌파 신호를 먼저 사면 연 +6.7%, 돌파만 사면 +4.9%로 신호 전체를 골고루 살 때(+9.6%)보다 낮았습니다. 보기 편하게 모은 것이고, 아래 신호도 같은 신호입니다.</div>` + top.map(x => confCodes.has(x.code) ? confirmedCard(x) : candCard(x)).join("") : "")
       + (confRest.length ? `<div class="sec-title" data-s="확정 신호">${num()} ${esc((S.confirmed.week || "").slice(5))} 주봉 확정 신호 ${confRest.length}종목 (MACD 깊은 순) · 체크 + 매수가 → 장중 지정가</div>` + confRest.map(confirmedCard).join("") : "")
@@ -663,6 +672,10 @@ function render() {
 
 // ---------------------------------------------------------------- 구역 접기·목차 (모든 탭)
 const closedSec = new Set(JSON.parse(LS.get("closedSec") || "[]"));
+// 매수 후보 즐겨찾기 (폰에만 저장, 봇과 무관) {code: name}
+const FAV = JSON.parse(LS.get("fav") || "{}");
+function toggleFav(code, name) { FAV[code] ? delete FAV[code] : FAV[code] = name; LS.set("fav", JSON.stringify(FAV)); render(); }
+const star = (code, name) => `<button class="star${FAV[code] ? " on" : ""}" onclick="event.stopPropagation(); toggleFav('${code}', '${esc(name).replace(/'/g, "&#39;")}')" title="즐겨찾기">${FAV[code] ? "★" : "☆"}</button>`;
 const secKey = t => tab + ":" + (t.dataset.s || t.textContent.replace(/[①-⑥\d,]/g, "").trim().slice(0, 16));
 function wrapSections(m) {
   const errs = [...m.querySelectorAll(":scope > .card.err")];
@@ -677,7 +690,8 @@ function wrapSections(m) {
     } else if (body && !errs.includes(el)) body.append(el);
   }
   const secs = [...m.querySelectorAll(":scope > .sec")];
-  const names = sec => [...sec.querySelectorAll(".secbody > [data-k]")].map(c => [c.dataset.k, c.querySelector(".name")?.textContent || ""]);
+  const names = sec => [...sec.querySelectorAll(".secbody > [data-k]")].map(c => { const r = c.querySelector(".price ~ .sub b");   // 카드의 전일 대비 등락률
+    return [c.dataset.k, c.querySelector(".name")?.textContent || "", r ? [r.textContent, r.className] : null]; });
   TOC = secs.map(x => { const t = x.querySelector(".sec-title");
     return { key: x.dataset.key, closed: x.classList.contains("closed"), label: t.dataset.s || t.textContent.replace(/[①-⑦▾▸]/g, "").split("(")[0].trim(), names: names(x) }; });
   document.getElementById("tocbtn").style.display = TOC.length ? "" : "none";
@@ -691,7 +705,7 @@ function drawTOC() {
       <button onclick="toggleAllSec(${allClosed ? "false" : "true"})">${allClosed ? "모두 펼치기 ▾" : "모두 접기 ▸"}</button>
       <button onclick="closeTOC()">✕</button></div>
     <div class="dbody">${TOC.map(x => `<div class="dsec"><div class="dtitle" onclick="toggleSec('${x.key}')"><span>${esc(x.label)} <b>${x.names.length}</b></span><span class="sub">${x.closed ? "접힘 ▸" : "▾"}</span></div>
-      <div class="dnames">${x.names.map(([k, n]) => `<button onclick="closeTOC(); goCard('${k}')">${esc(n)}</button>`).join("") || `<span class="sub">종목 없음</span>`}</div></div>`).join("")}</div>`;
+      <div class="dnames">${x.names.map(([k, n, r]) => `<button onclick="closeTOC(); goCard('${k}')">${esc(n)}${r ? `<small class="${r[1]}">${esc(r[0])}</small>` : ""}</button>`).join("") || `<span class="sub">종목 없음</span>`}</div></div>`).join("")}</div>`;
 }
 function openTOC() { drawTOC(); document.getElementById("drawer").classList.add("open"); document.getElementById("dshade").classList.add("open"); }
 function closeTOC() { document.getElementById("drawer").classList.remove("open"); document.getElementById("dshade").classList.remove("open"); }
